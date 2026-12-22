@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Finanças">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#17324d">
+  <title>Finanças</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Primeiro uso -->
+  <section id="tela-inicio" class="tela centro" hidden>
+    <div class="cartao estreito">
+      <h1>Finanças</h1>
+      <div id="aviso-instalar" class="aviso" hidden>
+        <p><strong>Antes de criar a senha:</strong> no Safari, toque em Compartilhar e em <strong>Adicionar à Tela de Início</strong>. Depois abra o app pelo ícone. Os dados do ícone e os do Safari são separados.</p>
+        <button type="button" id="ignorar-instalar" class="link">Continuar aqui só para olhar</button>
+      </div>
+      <form id="form-inicio" autocomplete="off">
+        <p class="suave">Crie a senha do app. Ela cifra os dados e não pode ser recuperada. Guarde no app Senhas.</p>
+        <label>Senha (mínimo de 8 caracteres)<input type="password" id="nova-senha" autocomplete="new-password" required></label>
+        <label>Repita a senha<input type="password" id="nova-senha-2" autocomplete="new-password" required></label>
+        <label>Primeiro responsável<input type="text" id="resp-1" maxlength="30" required></label>
+        <label>Segundo responsável<input type="text" id="resp-2" maxlength="30" required></label>
+        <button type="submit" class="principal">Criar</button>
+        <button type="button" class="link" data-acao="restaurar">Já tenho um backup: restaurar</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Bloqueio -->
+  <section id="tela-bloqueio" class="tela centro" hidden>
+    <form id="form-bloqueio" class="cartao estreito">
+      <h1>Finanças</h1>
+      <label>Senha do app<input type="password" id="senha" autocomplete="current-password" required></label>
+      <button type="submit" class="principal">Entrar</button>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="tela-app" class="tela" hidden>
+    <header>
+      <h1 id="titulo">Painel</h1>
+      <nav>
+        <button type="button" id="aba-painel" class="aba ativa">Painel</button>
+        <button type="button" id="aba-lancamentos" class="aba">Lançamentos</button>
+        <button type="button" id="aba-orcamento" class="aba">Orçamento</button>
+        <button type="button" id="aba-investimentos" class="aba">Investimentos</button>
+        <button type="button" id="aba-config" class="aba">Configurações</button>
+        <button type="button" id="bloquear" class="aba">Bloquear</button>
+      </nav>
+    </header>
+
+    <p id="faixa-demo" class="aviso" hidden><strong>Dados de demonstração.</strong> Apague em Configurações antes de registrar os dados reais.</p>
+    <div id="filtros-visao" class="filtros">
+      <label>Ano<select id="v-ano"></select></label>
+      <label id="campo-filtro">Responsável<select id="v-responsavel"></select></label>
+    </div>
+
+    <main id="painel-painel">
+      <div id="p-cartoes" class="resumo"></div>
+      <div id="p-graficos"></div>
+    </main>
+
+    <main id="painel-orcamento" hidden><div id="o-conteudo"></div></main>
+    <main id="painel-investimentos" hidden><div id="i-conteudo"></div></main>
+
+    <main id="painel-lancamentos" hidden>
+      <button type="button" id="alerta-backup" class="aviso" hidden></button>
+      <div class="barra">
+        <button type="button" id="mes-anterior" aria-label="Mês anterior">‹</button>
+        <strong id="mes-atual"></strong>
+        <button type="button" id="mes-seguinte" aria-label="Próximo mês">›</button>
+        <button type="button" id="novo" class="principal">+ Novo</button>
+      </div>
+      <div class="resumo">
+        <div class="cartao"><span>Receitas</span><b id="t-receitas"></b></div>
+        <div class="cartao"><span>Despesas</span><b id="t-despesas"></b></div>
+        <div class="cartao"><span>Despesas pendentes</span><b id="t-pendente"></b></div>
+        <div class="cartao"><span>Saldo realizado</span><b id="t-realizado"></b></div>
+        <div class="cartao"><span>Saldo previsto</span><b id="t-previsto"></b></div>
+      </div>
+      <ul id="lista" class="lista"></ul>
+      <p id="vazio" class="suave">Nenhum lançamento neste mês.</p>
+    </main>
+
+    <main id="painel-config" hidden>
+      <div class="cartao">
+        <h2>Backup</h2>
+        <p id="info-backup"></p>
+        <button type="button" id="fazer-backup" class="principal">Fazer backup agora</button>
+        <button type="button" data-acao="restaurar">Restaurar backup</button>
+        <p class="suave">Salve em Arquivos, no iCloud Drive. O arquivo abre com a senha que o app tinha quando foi criado.</p>
+      </div>
+      <form id="form-nomes" class="cartao">
+        <h2>Responsáveis</h2>
+        <label>Primeiro<input type="text" id="nome-1" maxlength="30" required></label>
+        <label>Segundo<input type="text" id="nome-2" maxlength="30" required></label>
+        <button type="submit">Salvar nomes</button>
+      </form>
+      <div class="cartao">
+        <h2>Lixeira (30 dias)</h2>
+        <ul id="lixeira" class="lista"></ul>
+        <p id="lixeira-vazia" class="suave">Vazia.</p>
+      </div>
+      <div class="cartao">
+        <h2>Demonstração</h2>
+        <p class="suave">Carrega dados de exemplo para você ver o app preenchido. Eles ficam marcados e podem ser apagados sem tocar no que você digitou.</p>
+        <input type="file" id="arquivo-demo" accept=".json,application/json" hidden>
+        <button type="button" id="importar-demo">Importar arquivo de demonstração</button>
+        <button type="button" id="apagar-demo" class="perigo" hidden>Apagar demonstração</button>
+      </div>
+      <div class="cartao">
+        <h2>Diagnóstico</h2>
+        <dl id="diagnostico"></dl>
+      </div>
+      <div class="cartao">
+        <h2>Apagar tudo</h2>
+        <p class="suave">Remove os dados deste app neste aparelho. Use depois dos testes.</p>
+        <button type="button" id="apagar-tudo" class="perigo">Apagar todos os dados</button>
+      </div>
+    </main>
+  </section>
+
+  <dialog id="dialogo">
+    <form id="form-lancamento" autocomplete="off">
+      <h2 id="dialogo-titulo"></h2>
+      <label>Tipo<select id="f-tipo"><option value="despesa">Despesa</option><option value="receita">Receita</option></select></label>
+      <label>Descrição<input type="text" id="f-descricao" maxlength="80"></label>
+      <label>Valor (R$)<input type="text" id="f-valor" inputmode="decimal" placeholder="0,00"></label>
+      <label>Responsável<select id="f-responsavel"></select></label>
+      <div class="dupla">
+        <label>Mês de referência<select id="f-mes"></select></label>
+        <label>Ano<input type="number" id="f-ano" min="2000" max="2100"></label>
+      </div>
+      <label>Status<select id="f-status"><option value="pendente">Pendente</option><option value="pago">Pago</option></select></label>
+      <label id="campo-data">Data do pagamento<input type="date" id="f-data"></label>
+      <p id="erro-lancamento" class="erro" role="alert"></p>
+      <div class="acoes">
+        <button type="button" id="excluir" class="perigo">Excluir</button>
+        <button type="button" id="cancelar">Cancelar</button>
+        <button type="submit" class="principal">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-restaurar">
+    <form id="form-restaurar" autocomplete="off">
+      <h2>Restaurar backup</h2>
+      <label>Arquivo de backup<input type="file" id="r-arquivo" accept=".json,application/json" required></label>
+      <label>Senha desse arquivo<input type="password" id="r-senha" autocomplete="off" required></label>
+      <p id="erro-restaurar" class="erro" role="alert"></p>
+      <div class="acoes">
+        <button type="button" id="r-cancelar">Cancelar</button>
+        <button type="submit" class="principal">Conferir</button>
+      </div>
+    </form>
+  </dialog>
+
+  <p id="mensagem" role="status" hidden></p>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
