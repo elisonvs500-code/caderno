@@ -55,7 +55,7 @@ function tabela(colunas, linhas, rodape) {
 }
 
 // Gráfico mensal de barras agrupadas ou de linhas, com um só eixo.
-function grafico(titulo, series, modo, inicial) {
+function grafico(titulo, series, modo, inicial, dentro = () => true) {
   const L = 760, A = 250, esq = 58, dir = 8, topo = 10, base = 26;
   const cartao = el('section', 'cartao grafico');
   const cabeca = el('div', 'cartao-topo');
@@ -86,9 +86,9 @@ function grafico(titulo, series, modo, inicial) {
     for (const s of series) {
       const pontos = s.valores.map((v, i) => `${esq + largura * (i + 0.5)},${y(v)}`);
       desenho.append(svg('polyline', { points: pontos.join(' '), class: `traco ${s.cor}` }));
-      pontos.forEach(p => {
+      pontos.forEach((p, i) => {
         const [cx, cy] = p.split(',');
-        desenho.append(svg('circle', { cx, cy, r: 4, class: `ponto ${s.cor}` }));
+        desenho.append(svg('circle', { cx, cy, r: 4, class: `ponto ${s.cor}${dentro(i) ? '' : ' fora'}` }));
       });
     }
   } else {
@@ -97,7 +97,7 @@ function grafico(titulo, series, modo, inicial) {
       if (!v) return;
       const x = esq + largura * (i + 0.5) - (series.length * barra + (series.length - 1) * 2) / 2 + j * (barra + 2);
       const topoBarra = y(v), r = Math.min(4, y(0) - topoBarra);
-      desenho.append(svg('path', { d: `M${x} ${y(0)}V${topoBarra + r}q0 ${-r} ${r} ${-r}h${barra - 2 * r}q${r} 0 ${r} ${r}V${y(0)}Z`, class: `cheio ${s.cor}` }));
+      desenho.append(svg('path', { d: `M${x} ${y(0)}V${topoBarra + r}q0 ${-r} ${r} ${-r}h${barra - 2 * r}q${r} 0 ${r} ${r}V${y(0)}Z`, class: `cheio ${s.cor}${dentro(i) ? '' : ' fora'}` }));
     }));
   }
 
@@ -127,15 +127,15 @@ function grafico(titulo, series, modo, inicial) {
 }
 
 // Rosca dos aportes por tipo. A cor acompanha o tipo: os três maiores do histórico têm cor própria.
-function distribuicao(banco, ano) {
+function distribuicao(banco, ano, p) {
   const porTipo = lista => lista.reduce((m, a) => m.set(a.modalidade, (m.get(a.modalidade) || 0) + a.valor), new Map());
   const todos = banco.aportes || [];
-  const somas = porTipo(todos.filter(a => a.ano === ano));
+  const somas = porTipo(todos.filter(a => a.ano === ano && p.dentro(a.mes - 1)));
   const total = [...somas.values()].reduce((s, v) => s + v, 0);
   const cartao = el('section', 'cartao grafico');
   cartao.append(el('h2', '', 'Aportes por tipo de investimento'));
   if (!total) {
-    cartao.append(el('p', 'suave', 'Sem aportes neste ano.'));
+    cartao.append(el('p', 'suave', `Sem aportes ${p.no}.`));
     return cartao;
   }
   const principais = [...porTipo(todos)].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([nome]) => nome);
@@ -157,7 +157,7 @@ function distribuicao(banco, ano) {
   const escolher = f => {
     escolhida = f === escolhida ? null : f;
     cima.textContent = escolhida ? pct(escolhida.valor) : formatarValor(total);
-    baixo.textContent = escolhida ? escolhida.nome : 'investido no ano';
+    baixo.textContent = escolhida ? escolhida.nome : `investido ${p.no}`;
     visiveis.forEach((x, i) => {
       arcos[i].classList.toggle('apagado', !!escolhida && x !== escolhida);
       itens[i].setAttribute('aria-pressed', String(x === escolhida));
@@ -194,10 +194,19 @@ function distribuicao(banco, ano) {
   return cartao;
 }
 
-export function desenharPainel(banco, ano, responsavel) {
+// Período escolhido: quais meses entram e como chamar o período nos textos.
+function periodoDe(recorte) {
+  const n = Number(recorte.slice(1));
+  if (recorte[0] === 't') return { dentro: i => Math.floor(i / 3) === n - 1, no: `no ${n}º trimestre`, das: 'do trimestre' };
+  if (recorte[0] === 'm') return { dentro: i => i === n - 1, no: `em ${MESES[n - 1].toLocaleLowerCase('pt-BR')}`, das: 'do mês' };
+  return { dentro: () => true, no: 'no ano', das: 'do ano' };
+}
+
+export function desenharPainel(banco, ano, responsavel, recorte = 'ano') {
   const meses = resumoAnual(banco, ano, responsavel);
   const col = k => meses.map(m => m[k]);
-  const tot = k => col(k).reduce((s, v) => s + v, 0);
+  const p = periodoDe(recorte);
+  const tot = k => col(k).reduce((s, v, i) => (p.dentro(i) ? s + v : s), 0);
   const investido = tot('investido');
   const receitas = tot('receitas');
   const porcento = (parte, todo) => `${(100 * parte / todo).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
@@ -209,12 +218,12 @@ export function desenharPainel(banco, ano, responsavel) {
   });
   const despesas = tot('despesas');
   const cartoes = [
-    cartao('Receitas no ano', 'entrada', receitas, receitas, `Planejado ${formatarValor(tot('orcadoReceitas'))}`, tot('orcadoReceitas'), 'Sem planejado no ano'),
-    cartao('Despesas no ano', 'saida', despesas, despesas, `Planejado ${formatarValor(tot('orcadoDespesas'))}`, tot('orcadoDespesas'), 'Sem planejado no ano', true),
+    cartao(`Receitas ${p.no}`, 'entrada', receitas, receitas, `Planejado ${formatarValor(tot('orcadoReceitas'))}`, tot('orcadoReceitas'), `Sem planejado ${p.no}`),
+    cartao(`Despesas ${p.no}`, 'saida', despesas, despesas, `Planejado ${formatarValor(tot('orcadoDespesas'))}`, tot('orcadoDespesas'), `Sem planejado ${p.no}`, true),
     // Não existe valor planejado para pendências: a referência é o total de despesas.
-    cartao('Despesas pendentes', 'relogio', tot('pendente'), tot('pendente'), 'Das despesas do ano', despesas, 'Sem despesas no ano'),
+    cartao('Despesas pendentes', 'relogio', tot('pendente'), tot('pendente'), `Das despesas ${p.das}`, despesas, `Sem despesas ${p.no}`),
   ];
-  if (!responsavel) cartoes.push(cartao('Investido', 'cofrinho', investido, investido, `Meta ${formatarValor(tot('meta'))}`, tot('meta'), 'Sem meta no ano'));
+  if (!responsavel) cartoes.push(cartao('Investido', 'cofrinho', investido, investido, `Meta ${formatarValor(tot('meta'))}`, tot('meta'), `Sem meta ${p.no}`));
   $('p-cartoes').className = `resumo painel n${cartoes.length}`;
   $('p-cartoes').replaceChildren(...cartoes.map(k => {
     const c = el('div', `cartao indicador${k.acima ? ' acima' : ''}`);
@@ -234,8 +243,12 @@ export function desenharPainel(banco, ano, responsavel) {
 
   // Mês das observações: o atual; em outro ano, o último que tem despesa.
   const hoje = new Date();
-  const comDespesa = meses.map((m, i) => (m.despesas ? i + 1 : 0)).filter(Boolean);
-  const mesObs = ano === hoje.getFullYear() ? hoje.getMonth() + 1 : comDespesa[comDespesa.length - 1] || 1;
+  // Em um trimestre ou mês, vale o último mês do período (até o atual) que tem despesa.
+  const doPeriodo = meses.map((_, i) => i + 1).filter(m => p.dentro(m - 1));
+  const ate = ano === hoje.getFullYear() ? hoje.getMonth() + 1 : 12;
+  const comDespesa = doPeriodo.filter(m => m <= ate && meses[m - 1].despesas);
+  const mesObs = recorte === 'ano' && ano === hoje.getFullYear() ? hoje.getMonth() + 1
+    : comDespesa[comDespesa.length - 1] || doPeriodo[0];
   const destaque = el('section', 'cartao destaque');
   const lista = el('ul');
   lista.append(...observacoes(banco, ano, mesObs, responsavel).map(f => {
@@ -252,10 +265,10 @@ export function desenharPainel(banco, ano, responsavel) {
   const acumulado = valores => valores.map((_, i) => valores.slice(0, i + 1).reduce((s, v) => s + v, 0));
   const inicial = mesObs - 1;
   const graficos = [
-    grafico('Receitas e despesas por mês', [{ nome: 'Receitas', cor: 'receita', valores: col('receitas') }, { nome: 'Despesas', cor: 'despesa', valores: col('despesas') }], 'barras', inicial),
-    grafico('Despesas: orçado e lançado', [{ nome: 'Orçado', cor: 'plano', valores: col('orcadoDespesas') }, { nome: 'Lançado', cor: 'despesa', valores: col('despesas') }], 'barras', inicial),
-    grafico(responsavel ? 'Investimento acumulado (casa toda)' : 'Investimento acumulado', [{ nome: 'Realizado', cor: 'invest', valores: acumulado(col('investido')) }, { nome: 'Meta', cor: 'plano', valores: acumulado(col('meta')) }], 'linhas', inicial),
-    distribuicao(banco, ano),
+    grafico('Receitas e despesas por mês', [{ nome: 'Receitas', cor: 'receita', valores: col('receitas') }, { nome: 'Despesas', cor: 'despesa', valores: col('despesas') }], 'barras', inicial, p.dentro),
+    grafico('Despesas: orçado e lançado', [{ nome: 'Orçado', cor: 'plano', valores: col('orcadoDespesas') }, { nome: 'Lançado', cor: 'despesa', valores: col('despesas') }], 'barras', inicial, p.dentro),
+    grafico(responsavel ? 'Investimento acumulado (casa toda)' : 'Investimento acumulado', [{ nome: 'Realizado', cor: 'invest', valores: acumulado(col('investido')) }, { nome: 'Meta', cor: 'plano', valores: acumulado(col('meta')) }], 'linhas', inicial, p.dentro),
+    distribuicao(banco, ano, p),
   ];
   $('p-graficos').replaceChildren(...graficos, destaque);
 }

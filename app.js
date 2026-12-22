@@ -2,7 +2,7 @@ import {
   VERSAO, MESES, bancoVazio, lerValor, formatarValor, hojeISO, salvarLancamento, marcarExclusao,
   limparLixeira, renomearResponsaveis, doMes, totais, novaSessao, cifrar, abrir,
   temDemonstracao, apagarDemonstracao, assumirDemonstracao, sugerirFixas, definirFixas, ehFixa, ligarFixa, faltandoNoMes, lancarFixa, chaveFixa,
-  MODALIDADES, salvarOrcamento, excluirOrcamento, copiarOrcamento, salvarAporte, excluirAporte, definirMetas, ligarResponsaveis, importarDemonstracao, anosComDados,
+  paraRepetir, repetirLancamentos, MODALIDADES, salvarOrcamento, excluirOrcamento, copiarOrcamento, salvarAporte, excluirAporte, definirMetas, ligarResponsaveis, importarDemonstracao, anosComDados,
 } from './core.js';
 import { desenharPainel, desenharOrcamento, desenharInvestimentos } from './painel.js';
 import { icone, iconeDe } from './icones.js';
@@ -39,6 +39,26 @@ const segFiltro = segmentar($('v-responsavel'), 'Responsável');
 const segTipo = segmentar($('f-tipo'), 'Tipo');
 const segStatus = segmentar($('f-status'), 'Status');
 const segTipoOrcamento = segmentar($('m-tipo'), 'Tipo');
+const segLista = segmentar($('l-responsavel'), 'Filtrar por responsável');
+segmentar($('l-tipo'), 'Filtrar por tipo')();
+segmentar($('l-status'), 'Filtrar por status')();
+for (const campo of ['responsavel', 'tipo', 'status']) {
+  $(`l-${campo}`).addEventListener('change', () => { naLista[campo] = $(`l-${campo}`).value; desenhar(); });
+}
+
+function opcoesDePeriodo() {
+  const grupo = (nome, itens) => {
+    const g = document.createElement('optgroup');
+    g.label = nome;
+    g.append(...itens);
+    return g;
+  };
+  return [new Option('Ano todo', 'ano'),
+    grupo('Trimestre', [1, 2, 3, 4].map(n => new Option(`${n}º trimestre`, `t${n}`))),
+    grupo('Mês', MESES.map((nome, i) => new Option(nome, `m${i + 1}`)))];
+}
+$('v-periodo').replaceChildren(...opcoesDePeriodo());
+$('v-periodo').addEventListener('change', () => { recorte = $('v-periodo').value; desenhar(); });
 
 let banco = null;     // só existe em memória enquanto o app está desbloqueado
 let sessao = null;    // chave de cifragem em memória
@@ -46,6 +66,8 @@ let editando = null;
 let abaAtual = 'painel';
 let anoVisao = new Date().getFullYear();
 let filtro = '';      // responsável escolhido no painel e no orçamento
+let recorte = 'ano';  // período do painel: 'ano', 't1' a 't4' ou 'm1' a 'm12'
+const naLista = { responsavel: '', tipo: '', status: '' };   // filtros dos lançamentos
 let periodo = { ano: new Date().getFullYear(), mes: new Date().getMonth() + 1 };
 let ultimoUso = Date.now();
 let saiuEm = null;
@@ -142,9 +164,16 @@ function diasSemBackup() {
 function desenhar() {
   if (!banco) return;
   desenharVisoes();
-  const lista = doMes(banco, periodo.ano, periodo.mes)
+  if (!banco.responsaveis.includes(naLista.responsavel)) naLista.responsavel = '';
+  $('l-responsavel').replaceChildren(new Option('Todos', ''), ...banco.responsaveis.map(n => new Option(n, n)));
+  $('l-responsavel').value = naLista.responsavel;
+  segLista();
+  const daPessoa = doMes(banco, periodo.ano, periodo.mes).filter(l => !naLista.responsavel || l.responsavel === naLista.responsavel);
+  const lista = daPessoa
+    .filter(l => (!naLista.tipo || l.tipo === naLista.tipo) && (!naLista.status || l.status === naLista.status))
     .sort((a, b) => (a.status === b.status ? a.descricao.localeCompare(b.descricao, 'pt-BR') : a.status === 'pendente' ? -1 : 1));
-  const t = totais(lista);
+  // O resumo acompanha o responsável; tipo e status filtram só a lista.
+  const t = totais(daPessoa);
   $('mes-atual').textContent = `${MESES[periodo.mes - 1]} de ${periodo.ano}`;
   $('t-receitas').textContent = formatarValor(t.receitas);
   $('t-despesas').textContent = formatarValor(t.despesas);
@@ -152,7 +181,9 @@ function desenhar() {
   $('t-realizado').textContent = formatarValor(t.saldoRealizado);
   $('t-previsto').textContent = formatarValor(t.saldoPrevisto);
   $('vazio').hidden = lista.length > 0;
+  $('vazio').lastChild.textContent = daPessoa.length ? 'Nenhum lançamento com esses filtros.' : 'Nenhum lançamento neste mês. Toque em Novo para começar.';
   desenharFixas();
+  $('repetir').hidden = !candidatos().length;
 
   $('lista').replaceChildren(...[['pendente', 'Pendentes'], ['pago', 'Pagos e recebidos']].flatMap(([status, titulo]) => {
     const grupo = lista.filter(l => l.status === status);
@@ -228,7 +259,8 @@ function desenharVisoes() {
   $('v-responsavel').value = filtro;
   segFiltro();
   // Só a tela visível é desenhada.
-  if (abaAtual === 'painel') desenharPainel(banco, anoVisao, filtro || null);
+  $('v-periodo').value = recorte;
+  if (abaAtual === 'painel') desenharPainel(banco, anoVisao, filtro || null, recorte);
   if (abaAtual === 'orcamento') desenharOrcamento(banco, anoVisao, filtro || null, { abrir: abrirOrcamento, copiar });
   if (abaAtual === 'investimentos') desenharInvestimentos(banco, anoVisao, { abrir: abrirAporte, metas: abrirMetas });
 }
@@ -258,6 +290,7 @@ function aba(nome) {
   $('titulo').textContent = ABAS[nome];
   $('filtros-visao').hidden = !['painel', 'orcamento', 'investimentos'].includes(nome);
   $('filtros-visao').classList.toggle('sem-responsavel', nome === 'investimentos');
+  $('campo-periodo').hidden = nome !== 'painel';
   if (nome === 'config') diagnostico();
   if (banco) desenharVisoes();
 }
@@ -287,9 +320,15 @@ function bloquear() {
   $('lista').replaceChildren();
   $('lixeira').replaceChildren();
   rascunhos.clear();
-  for (const id of ['fixas-lista', 'fixas-opcoes', 'm-meses']) $(id).replaceChildren();
+  for (const id of ['fixas-lista', 'fixas-opcoes', 'm-meses', 'repetir-lista']) $(id).replaceChildren();
+  aRepetir = [];
   for (const id of ['p-cartoes', 'p-graficos', 'o-conteudo', 'i-conteudo']) $(id).replaceChildren();
   filtro = '';
+  recorte = 'ano';
+  Object.assign(naLista, { responsavel: '', tipo: '', status: '' });
+  $('l-tipo').value = '';
+  $('l-status').value = '';
+  for (const id of ['l-tipo', 'l-status']) $(id).nextElementSibling.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(!b.dataset.valor)));
   for (const id of ['t-receitas', 't-despesas', 't-pendente', 't-realizado', 't-previsto']) $(id).textContent = '';
   mostrar('tela-bloqueio');
 }
@@ -308,10 +347,10 @@ function abrirLancamento(l) {
   $('dialogo-titulo').textContent = l ? 'Editar lançamento' : 'Novo lançamento';
   $('f-responsavel').replaceChildren(...banco.responsaveis.map(n => new Option(n, n)));
   $('f-mes').replaceChildren(...MESES.map((n, i) => new Option(n, i + 1)));
-  $('f-tipo').value = l?.tipo || 'despesa';
+  $('f-tipo').value = l?.tipo || naLista.tipo || 'despesa';
   $('f-descricao').value = l?.descricao || '';
   $('f-valor').value = l ? (l.valor / 100).toFixed(2).replace('.', ',') : '';
-  $('f-responsavel').value = l?.responsavel || banco.responsaveis[0];
+  $('f-responsavel').value = l?.responsavel || naLista.responsavel || banco.responsaveis[0];
   $('f-mes').value = l?.mes || periodo.mes;
   $('f-ano').value = l?.ano || periodo.ano;
   $('f-status').value = l?.status || 'pendente';
@@ -494,8 +533,8 @@ function desenharFixas() {
   const hoje = new Date();
   const passado = periodo.ano * 12 + periodo.mes < hoje.getFullYear() * 12 + hoje.getMonth() + 1;
   const temFixas = (banco.fixas || []).length > 0;
-  const faltam = passado ? [] : faltandoNoMes(banco, periodo.ano, periodo.mes);
-  $('fixas').hidden = passado || (!temFixas && !banco.lancamentos.length);
+  const faltam = passado ? [] : faltandoNoMes(banco, periodo.ano, periodo.mes).filter(f => !naLista.responsavel || f.responsavel === naLista.responsavel);
+  $('fixas').hidden = passado || (!temFixas && !banco.lancamentos.length) || naLista.status === 'pago';
   $('editar-fixas').textContent = temFixas ? 'Editar lista' : 'Montar lista';
   $('fixas-texto').textContent = !temFixas ? 'Monte a lista uma vez. Depois, todo mês você só digita o valor.'
     : faltam.length ? 'Digite o valor e toque em Lançar.' : 'Todas as contas fixas deste mês já foram lançadas.';
@@ -585,6 +624,85 @@ $('form-fixas').addEventListener('submit', async ev => {
     avisar('Lista salva.');
   } catch (e) {
     avisar(e.message);
+  }
+});
+
+// ---------- Repetir o mês anterior ----------
+
+let aRepetir = [];   // linhas da janela: { item, caixa, campo }
+let mesRepetido = null;
+
+// O que dá para trazer do mês anterior, respeitando o responsável escolhido na lista.
+function candidatos() {
+  return paraRepetir(banco, periodo.ano, periodo.mes).filter(c => !naLista.responsavel || c.responsavel === naLista.responsavel);
+}
+
+function contarRepetir() {
+  const n = aRepetir.filter(r => r.caixa.checked).length;
+  $('repetir-salvar').textContent = `Lançar ${n}`;
+  $('repetir-salvar').disabled = !n;
+  $('repetir-todas').textContent = n === aRepetir.length ? 'Desmarcar todos' : 'Marcar todos';
+  aRepetir.forEach(r => { r.campo.disabled = !r.caixa.checked; });
+}
+
+$('repetir').addEventListener('click', () => {
+  const itens = candidatos().sort((a, b) => banco.responsaveis.indexOf(a.responsavel) - banco.responsaveis.indexOf(b.responsavel) ||
+    (a.tipo === b.tipo ? a.descricao.localeCompare(b.descricao, 'pt-BR') : a.tipo === 'receita' ? -1 : 1));
+  mesRepetido = { ano: periodo.ano, mes: periodo.mes };
+  const anterior = MESES[(periodo.mes + 10) % 12].toLocaleLowerCase('pt-BR');
+  $('repetir-titulo').textContent = `Repetir ${anterior} em ${MESES[periodo.mes - 1].toLocaleLowerCase('pt-BR')}`;
+  $('erro-repetir').textContent = '';
+  const blocos = [];
+  let grupo = null;
+  aRepetir = itens.map(item => {
+    if (item.responsavel !== grupo) blocos.push(el('h3', '', grupo = item.responsavel));
+    const linha = el('div', 'repetido');
+    const rotulo = el('label', 'marcar');
+    const caixa = el('input');
+    caixa.type = 'checkbox';
+    caixa.checked = true;
+    caixa.addEventListener('change', contarRepetir);
+    const texto = el('span', '', item.descricao);
+    texto.append(el('small', '', `${item.tipo === 'receita' ? 'Receita' : 'Despesa'}${item.parcela ? ' · próxima parcela' : ''}`));
+    rotulo.append(caixa, texto);
+    const campo = el('input');
+    campo.type = 'text';
+    campo.inputMode = 'decimal';
+    campo.value = emTexto(item.valor);
+    campo.setAttribute('aria-label', `Valor de ${item.descricao}, ${item.responsavel}`);
+    linha.append(rotulo, campo);
+    blocos.push(linha);
+    return { item, caixa, campo };
+  });
+  $('repetir-lista').replaceChildren(...blocos);
+  contarRepetir();
+  $('dialogo-repetir').showModal();
+});
+
+$('repetir-todas').addEventListener('click', () => {
+  const marcar = aRepetir.some(r => !r.caixa.checked);
+  aRepetir.forEach(r => { r.caixa.checked = marcar; });
+  contarRepetir();
+});
+
+$('repetir-cancelar').addEventListener('click', () => $('dialogo-repetir').close());
+
+// "Ir" ou Enter no teclado não confirma a lista inteira por engano.
+$('form-repetir').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') ev.preventDefault(); });
+
+$('form-repetir').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const escolhidos = aRepetir.filter(r => r.caixa.checked).map(r => ({ origem: r.item.origem, valor: lerValor(r.campo.value), nome: r.item.descricao }));
+  const errado = escolhidos.find(e => !e.valor);
+  if (errado) { $('erro-repetir').textContent = `Confira o valor de ${errado.nome}, como 150,00.`; return; }
+  $('repetir-salvar').disabled = true;
+  try {
+    await alterar(b => repetirLancamentos(b, mesRepetido.ano, mesRepetido.mes, escolhidos));
+    $('dialogo-repetir').close();
+    avisar(`${escolhidos.length} ${escolhidos.length === 1 ? 'lançamento criado' : 'lançamentos criados'} como pendentes.`);
+  } catch (e) {
+    $('erro-repetir').textContent = e.message;
+    $('repetir-salvar').disabled = false;
   }
 });
 

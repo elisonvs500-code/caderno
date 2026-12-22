@@ -1,6 +1,6 @@
 // Regras de dados, sem acesso à tela. Nenhum nome ou valor pessoal fica no código.
 
-export const VERSAO = '0.8.0';
+export const VERSAO = '0.10.0';
 export const ITERACOES = 600000;
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -450,4 +450,37 @@ export function definirMetas(banco, ano, valores) {
   const outras = (banco.metas || []).filter(m => m.ano !== ano);
   const novas = valores.flatMap((valor, i) => (valor ? [{ id: crypto.randomUUID(), ano, mes: i + 1, valor }] : []));
   return { ...banco, metas: [...outras, ...novas] };
+}
+
+// ---------- Repetir o mês anterior ----------
+
+// O que existe no mês anterior e ainda não foi lançado neste. Parcelas avançam e param na última.
+export function paraRepetir(banco, ano, mes) {
+  const alvo = ano * 12 + mes;
+  const vivos = banco.lancamentos.filter(l => !l.excluidoEm);
+  const jaTem = new Map();
+  for (const l of vivos.filter(x => x.ano * 12 + x.mes === alvo)) jaTem.set(chaveFixa(l), (jaTem.get(chaveFixa(l)) || 0) + 1);
+  return vivos.filter(l => l.ano * 12 + l.mes === alvo - 1).flatMap(l => {
+    const chave = chaveFixa(l);
+    // Nomes repetidos no mesmo mês são contados: cada lançamento deste mês cobre um do anterior.
+    if (jaTem.get(chave)) { jaTem.set(chave, jaTem.get(chave) - 1); return []; }
+    let descricao = l.descricao;
+    const parcela = lerParcela(l);
+    if (parcela) {
+      if (parcela.numero >= parcela.total) return [];
+      descricao = `${semParcela(l.descricao)} ${parcela.numero + 1}/${parcela.total}`;
+    }
+    return [{ origem: l.id, tipo: l.tipo, responsavel: l.responsavel, descricao, valor: l.valor, parcela: !!parcela }];
+  });
+}
+
+// Lança como pendentes os itens escolhidos ([{ origem, valor }]). Repetir de novo não duplica.
+export function repetirLancamentos(banco, ano, mes, escolhidos) {
+  const disponiveis = new Map(paraRepetir(banco, ano, mes).map(c => [c.origem, c]));
+  return escolhidos.reduce((b, e) => {
+    const c = disponiveis.get(e.origem);
+    if (!c) return b;
+    disponiveis.delete(e.origem);
+    return salvarLancamento(b, { tipo: c.tipo, descricao: c.descricao, valor: e.valor, responsavel: c.responsavel, mes, ano, status: 'pendente' });
+  }, banco);
 }

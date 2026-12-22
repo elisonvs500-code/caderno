@@ -15,6 +15,7 @@ const DESENHOS = {
   sobe: 'M7 17L17 7M9 7h8v8',
   desce: 'M7 7l10 10M17 9v8H9',
   mais: 'M12 5v14M5 12h14',
+  repetir: 'M17 3l3 3-3 3M20 6H8a4 4 0 00-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 004-4v-1',
   esquerda: 'M15 5l-7 7 7 7',
   direita: 'M9 5l7 7-7 7',
   baixo: 'M6 9l6 6 6-6',

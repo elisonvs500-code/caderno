@@ -52,7 +52,8 @@
       <h1 id="titulo">Painel</h1>
       <div id="filtros-visao" class="filtros">
         <select id="v-responsavel" aria-label="Responsável"></select>
-        <span class="escolha-ano" data-icone="calendario"><select id="v-ano" aria-label="Ano"></select></span>
+        <span class="escolha-ano" id="campo-periodo" data-icone="calendario"><select id="v-periodo" aria-label="Período"></select></span>
+        <span class="escolha-ano so-ano"><select id="v-ano" aria-label="Ano"></select></span>
       </div>
       <nav aria-label="Seções">
         <div class="marca-app"><img src="icon-180.png" alt="" width="36" height="36"><strong>Finanças</strong></div>
@@ -82,7 +83,10 @@
           <strong id="mes-atual"></strong>
           <button type="button" id="mes-seguinte" aria-label="Próximo mês" data-icone="direita"></button>
         </div>
-        <button type="button" id="novo" class="principal" data-icone="mais">Novo</button>
+        <div class="barra-acoes">
+          <button type="button" id="repetir" data-icone="repetir" hidden>Repetir mês anterior</button>
+          <button type="button" id="novo" class="principal" data-icone="mais">Novo</button>
+        </div>
       </div>
       <div class="quadro cinco">
         <div><span class="rotulo" data-icone="entrada">Receitas</span><b id="t-receitas"></b></div>
@@ -90,6 +94,11 @@
         <div><span class="rotulo" data-icone="relogio">Pendentes</span><b id="t-pendente"></b></div>
         <div><span class="rotulo">Saldo realizado</span><b id="t-realizado"></b></div>
         <div><span class="rotulo">Saldo previsto</span><b id="t-previsto"></b></div>
+      </div>
+      <div class="filtros-lista">
+        <select id="l-responsavel" aria-label="Filtrar por responsável"></select>
+        <select id="l-tipo" aria-label="Filtrar por tipo"><option value="">Tudo</option><option value="receita">Receitas</option><option value="despesa">Despesas</option></select>
+        <select id="l-status" aria-label="Filtrar por status"><option value="">Qualquer status</option><option value="pendente">Pendentes</option><option value="pago">Pagos</option></select>
       </div>
       <section class="cartao" id="fixas">
         <div class="fixas-topo"><h2 data-icone="calendario">Contas fixas</h2><button type="button" id="editar-fixas" class="link">Editar lista</button></div>
@@ -179,6 +188,20 @@
       <div class="acoes fixo">
         <button type="button" id="fixas-cancelar">Cancelar</button>
         <button type="submit" class="principal">Salvar lista</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-repetir">
+    <form id="form-repetir" autocomplete="off">
+      <h2 id="repetir-titulo"></h2>
+      <p class="suave">Ajuste os valores e desmarque o que não se repete. Nada é salvo antes de confirmar.</p>
+      <button type="button" id="repetir-todas" class="link"></button>
+      <div id="repetir-lista"></div>
+      <p id="erro-repetir" class="erro" role="alert"></p>
+      <div class="acoes fixo">
+        <button type="button" id="repetir-cancelar">Cancelar</button>
+        <button type="submit" class="principal" id="repetir-salvar"></button>
       </div>
     </form>
   </dialog>
