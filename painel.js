@@ -1,5 +1,6 @@
 // Painel anual, orçamento e investimentos. Só desenha: os cálculos ficam em core.js.
-import { MESES, formatarValor, resumoAnual } from './core.js';
+import { MESES, formatarValor, resumoAnual, observacoes } from './core.js';
+import { icone, iconeDe, iconeDoAporte } from './icones.js';
 
 const $ = id => document.getElementById(id);
 const CURTOS = MESES.map(m => m.slice(0, 3));
@@ -30,7 +31,12 @@ function tabela(colunas, linhas, rodape) {
   const t = el('table');
   const linha = (celulas, tag) => {
     const tr = el('tr');
-    tr.append(...celulas.map(c => el(tag, '', c)));
+    tr.append(...celulas.map(c => {
+      if (!(c instanceof Node)) return el(tag, '', c);
+      const celula = el(tag);
+      celula.append(c);
+      return celula;
+    }));
     return tr;
   };
   const cabeca = el('thead');
@@ -49,10 +55,11 @@ function tabela(colunas, linhas, rodape) {
 }
 
 // Gráfico mensal de barras agrupadas ou de linhas, com um só eixo.
-function grafico(titulo, series, modo) {
+function grafico(titulo, series, modo, inicial) {
   const L = 760, A = 250, esq = 58, dir = 8, topo = 10, base = 26;
   const cartao = el('section', 'cartao grafico');
-  cartao.append(el('h2', '', titulo));
+  const cabeca = el('div', 'cartao-topo');
+  cabeca.append(el('h2', '', titulo));
   const legenda = el('div', 'legenda');
   legenda.append(...series.map(s => {
     const item = el('span', '', s.nome);
@@ -61,9 +68,10 @@ function grafico(titulo, series, modo) {
     item.prepend(marca);
     return item;
   }));
-  const leitura = el('p', 'leitura', 'Toque em um mês para ver os valores.');
+  cabeca.append(legenda);
+  const leitura = el('p', 'leitura');
   const desenho = svg('svg', { viewBox: `0 0 ${L} ${A}`, role: 'img', 'aria-label': titulo });
-  const maximo = Math.max(1, ...series.flatMap(s => s.valores));
+  const maximo = Math.max(10000, ...series.flatMap(s => s.valores));
   const passo = passoRedondo(maximo);
   const teto = Math.ceil(maximo / passo) * passo;
   const y = v => topo + (A - topo - base) * (1 - v / teto);
@@ -93,21 +101,28 @@ function grafico(titulo, series, modo) {
     }));
   }
 
+  const alvos = svg('g');
+  desenho.prepend(alvos);
   CURTOS.forEach((_, i) => {
-    const alvo = svg('rect', { x: esq + largura * i, y: topo, width: largura, height: A - topo - base, class: 'alvo' });
+    const alvo = svg('rect', { x: esq + largura * i, y: topo, width: largura, height: A - topo - base, rx: 8, class: 'alvo' });
     const mostrar = () => {
-      leitura.textContent = `${MESES[i]}: ` + series.map(s => `${s.nome} ${formatarValor(s.valores[i])}`).join(' · ');
+      leitura.replaceChildren(el('strong', '', MESES[i]), ...series.map(s => {
+        const item = el('span', 'lido', `${s.nome} `);
+        item.append(el('b', '', formatarValor(s.valores[i])));
+        return item;
+      }));
       desenho.querySelectorAll('.alvo').forEach(a => a.classList.toggle('escolhido', a === alvo));
     };
     alvo.addEventListener('click', mostrar);
     alvo.addEventListener('pointerenter', mostrar);
-    desenho.append(alvo);
+    alvos.append(alvo);
+    if (i === inicial) mostrar();
   });
 
   const detalhes = el('details');
-  detalhes.append(el('summary', '', 'Ver números'),
+  detalhes.append(el('summary', '', 'Ver números do ano'),
     tabela(['Mês', ...series.map(s => s.nome)], MESES.map((m, i) => [m, ...series.map(s => formatarValor(s.valores[i]))])));
-  cartao.append(legenda, desenho, leitura, detalhes);
+  cartao.append(cabeca, leitura, desenho, detalhes);
   return cartao;
 }
 
@@ -125,8 +140,11 @@ function distribuicao(banco, ano) {
   }
   const principais = [...porTipo(todos)].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([nome]) => nome);
   const fatias = principais.map((nome, i) => ({ nome, valor: somas.get(nome) || 0, cor: `c${i + 1}` }));
-  const resto = [...somas].filter(([nome]) => !principais.includes(nome));
-  if (resto.length) fatias.push({ nome: resto.length === 1 ? resto[0][0] : 'Outros', valor: resto.reduce((s, [, v]) => s + v, 0), cor: 'c0' });
+  const resto = [...somas].filter(([nome]) => !principais.includes(nome)).sort((a, b) => b[1] - a[1]);
+  if (resto.length) {
+    fatias.push({ nome: resto.length === 1 ? resto[0][0] : 'Outros', valor: resto.reduce((s, [, v]) => s + v, 0), cor: 'c0',
+      itens: resto.length > 1 ? resto.map(([nome, v]) => `${nome}: ${formatarValor(v)}`) : [] });
+  }
   const visiveis = fatias.filter(f => f.valor > 0).sort((a, b) => b.valor - a.valor);
   const pct = v => `${(100 * v / total).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 
@@ -162,7 +180,7 @@ function distribuicao(banco, ano) {
     const marca = svg('svg', { viewBox: '0 0 12 12', class: 'bolinha', 'aria-hidden': 'true' });
     marca.append(svg('circle', { cx: 6, cy: 6, r: 6, class: f.cor }));
     const texto = el('span', 'nome', f.nome);
-    texto.append(el('small', '', formatarValor(f.valor)));
+    texto.append(el('small', '', formatarValor(f.valor)), ...(f.itens || []).map(t => el('small', '', t)));
     item.append(marca, texto, el('span', 'valor', pct(f.valor)));
     item.addEventListener('click', () => escolher(f));
     itens.push(item);
@@ -182,72 +200,167 @@ export function desenharPainel(banco, ano, responsavel) {
   const tot = k => col(k).reduce((s, v) => s + v, 0);
   const investido = tot('investido');
   const receitas = tot('receitas');
+  const porcento = (parte, todo) => `${(100 * parte / todo).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  const cartao = (rotulo, figura, valor, real, referencia, plano, semPlano, alertaAcima) => ({
+    rotulo, figura, valor,
+    apoio: plano ? [referencia, porcento(real, plano)] : [semPlano],
+    fracao: plano ? Math.min(1, real / plano) : 0,
+    acima: !!alertaAcima && !!plano && real > plano,
+  });
+  const despesas = tot('despesas');
   const cartoes = [
-    ['Receitas no ano', formatarValor(receitas), 'receita'],
-    ['Despesas no ano', formatarValor(tot('despesas')), 'despesa'],
-    ['Despesas pendentes', formatarValor(tot('pendente')), 'pendente'],
+    cartao('Receitas no ano', 'entrada', receitas, receitas, `Planejado ${formatarValor(tot('orcadoReceitas'))}`, tot('orcadoReceitas'), 'Sem planejado no ano'),
+    cartao('Despesas no ano', 'saida', despesas, despesas, `Planejado ${formatarValor(tot('orcadoDespesas'))}`, tot('orcadoDespesas'), 'Sem planejado no ano', true),
+    // Não existe valor planejado para pendências: a referência é o total de despesas.
+    cartao('Despesas pendentes', 'relogio', tot('pendente'), tot('pendente'), 'Das despesas do ano', despesas, 'Sem despesas no ano'),
   ];
-  if (!responsavel) cartoes.push(['Investido', formatarValor(investido), 'invest']);
-  const destaque = el('div', 'cartao destaque');
-  destaque.append(el('span', '', responsavel ? 'Recebido menos pago' : 'Saldo realizado após aportes'),
-    el('b', '', formatarValor(tot('saldoRealizado') - (responsavel ? 0 : investido))));
-  if (!responsavel && receitas) {
-    destaque.append(el('small', '', `${(100 * investido / receitas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da receita investida`));
-  }
+  if (!responsavel) cartoes.push(cartao('Investido', 'cofrinho', investido, investido, `Meta ${formatarValor(tot('meta'))}`, tot('meta'), 'Sem meta no ano'));
   $('p-cartoes').className = `resumo painel n${cartoes.length}`;
-  $('p-cartoes').replaceChildren(destaque, ...cartoes.map(([rotulo, valor, tipo]) => {
-    const c = el('div', `cartao indicador ${tipo}`);
-    c.append(el('span', '', rotulo), el('b', '', valor));
+  $('p-cartoes').replaceChildren(...cartoes.map(k => {
+    const c = el('div', `cartao indicador${k.acima ? ' acima' : ''}`);
+    const topo = el('div', 'ind-topo');
+    const figura = el('span', 'ind-icone');
+    figura.append(icone(k.figura));
+    topo.append(figura, el('span', 'ind-rotulo', k.rotulo));
+    const barra = svg('svg', { class: 'progresso', 'aria-hidden': 'true' });
+    barra.append(svg('rect', { class: 'fundo', width: '100%', height: '100%', rx: 3 }));
+    if (k.fracao) barra.append(svg('rect', { class: 'feito', width: `${Math.max(2, 100 * k.fracao)}%`, height: '100%', rx: 3 }));
+    const rodape = el('small');
+    rodape.append(...k.apoio.map(t => el('span', '', t)));
+    if (k.acima) rodape.lastChild.prepend(icone('alerta'));
+    c.append(topo, el('b', '', formatarValor(k.valor)), barra, rodape);
     return c;
   }));
 
+  // Mês das observações: o atual; em outro ano, o último que tem despesa.
+  const hoje = new Date();
+  const comDespesa = meses.map((m, i) => (m.despesas ? i + 1 : 0)).filter(Boolean);
+  const mesObs = ano === hoje.getFullYear() ? hoje.getMonth() + 1 : comDespesa[comDespesa.length - 1] || 1;
+  const destaque = el('section', 'cartao destaque');
+  const lista = el('ul');
+  lista.append(...observacoes(banco, ano, mesObs, responsavel).map(f => {
+    const li = el('li');
+    const figura = /gastando mais/.test(f) ? 'sobe' : /gastando menos/.test(f) ? 'desce' : /^A pagar/.test(f) ? 'relogio'
+      : /conta/.test(f) ? 'calendario' : /^Maior/.test(f) ? 'alvo' : 'info';
+    li.append(icone(figura), el('span', '', f));
+    return li;
+  }));
+  const tituloObs = el('h2', '', `Observações de ${MESES[mesObs - 1].toLocaleLowerCase('pt-BR')}`);
+  tituloObs.prepend(icone('lampada'));
+  destaque.append(tituloObs, lista);
+
   const acumulado = valores => valores.map((_, i) => valores.slice(0, i + 1).reduce((s, v) => s + v, 0));
+  const inicial = mesObs - 1;
   const graficos = [
-    grafico('Receitas e despesas por mês', [{ nome: 'Receitas', cor: 'receita', valores: col('receitas') }, { nome: 'Despesas', cor: 'despesa', valores: col('despesas') }], 'barras'),
-    grafico('Despesas: orçado e lançado', [{ nome: 'Orçado', cor: 'plano', valores: col('orcadoDespesas') }, { nome: 'Lançado', cor: 'despesa', valores: col('despesas') }], 'barras'),
-    grafico(responsavel ? 'Investimento acumulado (casa toda)' : 'Investimento acumulado', [{ nome: 'Realizado', cor: 'invest', valores: acumulado(col('investido')) }, { nome: 'Meta', cor: 'plano', valores: acumulado(col('meta')) }], 'linhas'),
+    grafico('Receitas e despesas por mês', [{ nome: 'Receitas', cor: 'receita', valores: col('receitas') }, { nome: 'Despesas', cor: 'despesa', valores: col('despesas') }], 'barras', inicial),
+    grafico('Despesas: orçado e lançado', [{ nome: 'Orçado', cor: 'plano', valores: col('orcadoDespesas') }, { nome: 'Lançado', cor: 'despesa', valores: col('despesas') }], 'barras', inicial),
+    grafico(responsavel ? 'Investimento acumulado (casa toda)' : 'Investimento acumulado', [{ nome: 'Realizado', cor: 'invest', valores: acumulado(col('investido')) }, { nome: 'Meta', cor: 'plano', valores: acumulado(col('meta')) }], 'linhas', inicial),
     distribuicao(banco, ano),
   ];
-  $('p-graficos').replaceChildren(...graficos);
+  $('p-graficos').replaceChildren(...graficos, destaque);
 }
 
-export function desenharOrcamento(banco, ano, responsavel) {
+function botao(texto, classe, aoTocar, figura) {
+  const b = el('button', classe, texto);
+  b.type = 'button';
+  if (figura) b.prepend(icone(figura));
+  b.addEventListener('click', aoTocar);
+  return b;
+}
+
+// Faixa de resumo: rótulo e valor lado a lado.
+function quadro(itens) {
+  const q = el('div', `quadro ${itens.length === 3 ? 'tres' : ''}`);
+  q.append(...itens.map(([rotulo, figura, valor]) => {
+    const d = el('div');
+    const r = el('span', 'rotulo', rotulo);
+    r.prepend(icone(figura));
+    d.append(r, el('b', '', valor));
+    return d;
+  }));
+  return q;
+}
+
+function figuraCom(nome, classe) {
+  const f = el('span', `categoria ${classe}`);
+  f.append(icone(nome));
+  return f;
+}
+
+function vazio(figura, texto) {
+  const p = el('p', 'vazio', texto);
+  p.prepend(icone(figura));
+  return p;
+}
+
+export function desenharOrcamento(banco, ano, responsavel, acoes) {
+  const doAno = (banco.orcamento || []).filter(o => o.ano === ano && (!responsavel || o.responsavel === responsavel));
+  const somaDe = tipo => doAno.filter(o => o.tipo === tipo).reduce((s, o) => s + o.valores.reduce((a, v) => a + v, 0), 0);
+  const receitas = somaDe('receita'), despesas = somaDe('despesa');
+  const topo = el('div', 'acoes-topo');
+  topo.append(botao('Novo item', 'principal', () => acoes.abrir(), 'mais'));
+  const anterior = Math.max(0, ...(banco.orcamento || []).filter(o => o.ano < ano).map(o => o.ano));
+  if (!(banco.orcamento || []).some(o => o.ano === ano) && anterior) topo.append(botao(`Copiar orçamento de ${anterior}`, '', () => acoes.copiar(anterior, ano), 'calendario'));
+  const resumo = quadro([['Receitas planejadas', 'entrada', formatarValor(receitas)], ['Despesas planejadas', 'saida', formatarValor(despesas)],
+    ['Saldo planejado', 'alvo', formatarValor(receitas - despesas)]]);
   const blocos = [['despesa', 'Despesas planejadas'], ['receita', 'Receitas planejadas']].map(([tipo, titulo]) => {
-    const itens = (banco.orcamento || []).filter(o => o.ano === ano && o.tipo === tipo && (!responsavel || o.responsavel === responsavel));
+    const itens = doAno.filter(o => o.tipo === tipo);
     const cartao = el('section', 'cartao');
-    cartao.append(el('h2', '', titulo));
+    cartao.append(el('h2', '', `${titulo} em ${ano}`));
     if (!itens.length) {
-      cartao.append(el('p', 'suave', 'Nada planejado neste ano.'));
+      cartao.append(vazio('calendario', 'Nada planejado neste ano.'));
       return cartao;
     }
     const total = valores => formatarValor(valores.reduce((s, v) => s + v, 0));
     const porMes = CURTOS.map((_, i) => itens.reduce((s, o) => s + o.valores[i], 0));
-    cartao.append(tabela(['Item', 'Responsável', ...CURTOS, 'Total'],
-      itens.map(o => [o.descricao, o.responsavel, ...o.valores.map(v => (v ? formatarValor(v) : '–')), total(o.valores)]),
-      ['Total', '', ...porMes.map(formatarValor), total(porMes)]));
+    const nome = o => {
+      const b = botao('', 'editar', () => acoes.abrir(o));
+      const texto = el('span', 'nome', o.descricao);
+      texto.append(el('small', '', o.responsavel));
+      b.append(figuraCom(iconeDe(o.descricao, o.tipo), o.tipo), texto);
+      return b;
+    };
+    cartao.append(tabela(['Item', 'Total no ano', ...CURTOS],
+      itens.map(o => [nome(o), total(o.valores), ...o.valores.map(v => (v ? formatarValor(v) : '–'))]),
+      ['Total', total(porMes), ...porMes.map(formatarValor)]));
     return cartao;
   });
-  $('o-conteudo').replaceChildren(...blocos);
+  $('o-conteudo').replaceChildren(topo, resumo, ...blocos);
 }
 
-export function desenharInvestimentos(banco, ano) {
-  const aportes = (banco.aportes || []).filter(a => a.ano === ano);
+export function desenharInvestimentos(banco, ano, acoes) {
+  const aportes = (banco.aportes || []).filter(a => a.ano === ano).sort((a, b) => b.mes - a.mes);
   const metas = (banco.metas || []).filter(m => m.ano === ano);
+  const soma = lista => lista.reduce((s, x) => s + x.valor, 0);
+  const aplicado = soma(aportes), meta = soma(metas);
+  const topo = el('div', 'acoes-topo');
+  topo.append(botao('Novo aporte', 'principal', () => acoes.abrir(), 'mais'), botao(`Meta de ${ano}`, '', () => acoes.metas(), 'alvo'));
+  const resumo = quadro([['Aportado no ano', 'cofrinho', formatarValor(aplicado)], ['Meta do ano', 'alvo', meta ? formatarValor(meta) : 'Sem meta'],
+    [meta && aplicado >= meta ? 'Acima da meta' : 'Falta para a meta', 'tendencia', meta ? formatarValor(Math.abs(meta - aplicado)) : '–']]);
   const cartao = el('section', 'cartao');
-  cartao.append(el('h2', '', 'Aportes por mês'));
+  cartao.append(el('h2', '', `Aportes por mês em ${ano}`));
   if (!aportes.length && !metas.length) {
-    cartao.append(el('p', 'suave', 'Sem aportes neste ano.'));
+    cartao.append(vazio('cofrinho', 'Sem aportes neste ano.'));
   } else {
     const modalidades = [...new Set(aportes.map(a => a.modalidade))];
-    const soma = lista => lista.reduce((s, x) => s + x.valor, 0);
     const celulas = (a, m) => {
-      const total = soma(a), meta = soma(m);
-      return [...modalidades.map(n => formatarValor(soma(a.filter(x => x.modalidade === n)))), formatarValor(total), formatarValor(meta), formatarValor(total - meta)];
+      const total = soma(a), alvo = soma(m);
+      return [formatarValor(total), formatarValor(alvo), formatarValor(total - alvo), ...modalidades.map(n => formatarValor(soma(a.filter(x => x.modalidade === n))))];
     };
-    cartao.append(tabela(['Mês', ...modalidades, 'Total', 'Meta', 'Diferença'],
+    cartao.append(tabela(['Mês', 'Total', 'Meta', 'Diferença', ...modalidades],
       MESES.map((nome, i) => [nome, ...celulas(aportes.filter(a => a.mes === i + 1), metas.filter(m => m.mes === i + 1))]),
       ['Ano', ...celulas(aportes, metas)]));
-    cartao.append(el('p', 'suave', 'São só aportes. A planilha não traz o valor atual de cada aplicação, então não há rendimento nem patrimônio.'));
   }
-  $('i-conteudo').replaceChildren(cartao);
+  cartao.append(el('p', 'suave', 'Esta versão registra só os aportes. Valor atual e rendimento ainda não entram.'));
+  const registros = el('section', 'cartao');
+  registros.append(el('h2', '', 'Aportes lançados'));
+  if (!aportes.length) registros.append(vazio('cofrinho', 'Nenhum ainda. Toque em Novo aporte.'));
+  registros.append(...aportes.map(a => {
+    const linha = botao('', 'aporte', () => acoes.abrir(a));
+    const nome = el('span', 'nome', a.modalidade);
+    nome.append(el('small', '', `${MESES[a.mes - 1]}${a.instituicao ? ` · ${a.instituicao}` : ''}`));
+    linha.append(figuraCom(iconeDoAporte(a.modalidade), 'invest'), nome, el('span', 'valor', formatarValor(a.valor)));
+    return linha;
+  }));
+  $('i-conteudo').replaceChildren(topo, resumo, cartao, registros);
 }

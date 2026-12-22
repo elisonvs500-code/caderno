@@ -1,12 +1,44 @@
 import {
   VERSAO, MESES, bancoVazio, lerValor, formatarValor, hojeISO, salvarLancamento, marcarExclusao,
   limparLixeira, renomearResponsaveis, doMes, totais, novaSessao, cifrar, abrir,
-  temDemonstracao, apagarDemonstracao, assumirDemonstracao, ligarResponsaveis, importarDemonstracao, anosComDados,
+  temDemonstracao, apagarDemonstracao, assumirDemonstracao, sugerirFixas, definirFixas, ehFixa, ligarFixa, faltandoNoMes, lancarFixa, chaveFixa,
+  MODALIDADES, salvarOrcamento, excluirOrcamento, copiarOrcamento, salvarAporte, excluirAporte, definirMetas, ligarResponsaveis, importarDemonstracao, anosComDados,
 } from './core.js';
 import { desenharPainel, desenharOrcamento, desenharInvestimentos } from './painel.js';
+import { icone, iconeDe } from './icones.js';
 
 const $ = id => document.getElementById(id);
 const MINUTOS_PARA_BLOQUEAR = 5;
+
+document.querySelectorAll('[data-icone]').forEach(e => e.prepend(icone(e.dataset.icone)));
+
+// Controle segmentado (como no iPad) no lugar de uma lista suspensa curta. A lista continua guardando o valor.
+function segmentar(lista, rotulo) {
+  const grupo = document.createElement('div');
+  grupo.className = 'segmentos';
+  grupo.setAttribute('role', 'group');
+  grupo.setAttribute('aria-label', rotulo);
+  lista.after(grupo);
+  lista.hidden = true;
+  const atualizar = () => grupo.replaceChildren(...[...lista.options].map(o => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = o.text;
+    b.dataset.valor = o.value;
+    b.setAttribute('aria-pressed', String(o.value === lista.value));
+    b.addEventListener('click', () => {
+      lista.value = o.value;
+      atualizar();
+      lista.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    return b;
+  }));
+  return atualizar;
+}
+const segFiltro = segmentar($('v-responsavel'), 'Responsável');
+const segTipo = segmentar($('f-tipo'), 'Tipo');
+const segStatus = segmentar($('f-status'), 'Status');
+const segTipoOrcamento = segmentar($('m-tipo'), 'Tipo');
 
 let banco = null;     // só existe em memória enquanto o app está desbloqueado
 let sessao = null;    // chave de cifragem em memória
@@ -120,29 +152,14 @@ function desenhar() {
   $('t-realizado').textContent = formatarValor(t.saldoRealizado);
   $('t-previsto').textContent = formatarValor(t.saldoPrevisto);
   $('vazio').hidden = lista.length > 0;
+  desenharFixas();
 
-  $('lista').replaceChildren(...lista.map(l => {
-    const li = el('li');
-    const item = el('button', `item ${l.status}`);
-    item.type = 'button';
-    const esq = el('span');
-    const quando = l.status !== 'pago' ? 'Pendente'
-      : l.dataPagamento ? `Pago em ${l.dataPagamento.split('-').reverse().join('/')}` : 'Pago, sem data';
-    esq.append(el('strong', '', l.descricao), el('small', '', `${l.tipo === 'receita' ? 'Receita' : 'Despesa'} · ${l.responsavel} · ${quando}`));
-    item.append(esq, el('span', `valor ${l.tipo}`, formatarValor(l.valor)));
-    item.addEventListener('click', () => abrirLancamento(l));
-    li.append(item);
-    if (l.status === 'pendente') {
-      const pagar = el('button', 'pagar', l.tipo === 'receita' ? 'Recebi' : 'Paguei');
-      pagar.type = 'button';
-      pagar.addEventListener('click', () => {
-        pagar.disabled = true;
-        alterar(b => salvarLancamento(b, { ...l, status: 'pago', dataPagamento: hojeISO() }))
-          .catch(e => { pagar.disabled = false; avisar(`Não foi possível salvar: ${e.message}`); });
-      });
-      li.append(pagar);
-    }
-    return li;
+  $('lista').replaceChildren(...[['pendente', 'Pendentes'], ['pago', 'Pagos e recebidos']].flatMap(([status, titulo]) => {
+    const grupo = lista.filter(l => l.status === status);
+    if (!grupo.length) return [];
+    const cabeca = el('li', 'secao');
+    cabeca.append(el('span', '', titulo), el('span', 'contagem', String(grupo.length)));
+    return [cabeca, ...grupo.map((l, i) => linhaDoLancamento(l, i === 0, i === grupo.length - 1))];
   }));
 
   const dias = diasSemBackup();
@@ -171,21 +188,49 @@ function desenhar() {
   }));
 }
 
+function linhaDoLancamento(l, primeira, ultima) {
+  const li = el('li', `linha${primeira ? ' primeira' : ''}${ultima ? ' ultima' : ''}`);
+  const item = el('button', `item ${l.status}`);
+  item.type = 'button';
+  const figura = el('span', `categoria ${l.tipo}`);
+  figura.append(icone(iconeDe(l.descricao, l.tipo)));
+  const texto = el('span', 'nome');
+  const quando = l.status !== 'pago' ? ''
+    : l.dataPagamento ? ` · Pago em ${l.dataPagamento.split('-').reverse().join('/')}` : ' · Pago, sem data';
+  texto.append(el('strong', '', l.descricao), el('small', '', `${l.responsavel}${quando}`));
+  item.append(figura, texto, el('span', `valor ${l.tipo}`, `${l.tipo === 'receita' ? '+ ' : ''}${formatarValor(l.valor)}`));
+  item.addEventListener('click', () => abrirLancamento(l));
+  li.append(item);
+  if (l.status === 'pendente') {
+    const pagar = el('button', 'pagar', l.tipo === 'receita' ? 'Recebi' : 'Paguei');
+    pagar.type = 'button';
+    pagar.addEventListener('click', () => {
+      pagar.disabled = true;
+      alterar(b => salvarLancamento(b, { ...l, status: 'pago', dataPagamento: hojeISO() }))
+        .catch(e => { pagar.disabled = false; avisar(`Não foi possível salvar: ${e.message}`); });
+    });
+    li.append(pagar);
+  }
+  return li;
+}
+
 function desenharVisoes() {
   $('faixa-demo').hidden = !temDemonstracao(banco);
   $('apagar-demo').hidden = !temDemonstracao(banco);
   $('assumir-demo').hidden = !temDemonstracao(banco);
-  const anos = [...new Set([...anosComDados(banco), new Date().getFullYear()])].sort((a, b) => a - b);
-  if (!anos.includes(anoVisao)) anoVisao = anos[anos.length - 1];
+  const este = new Date().getFullYear();
+  const anos = [...new Set([...anosComDados(banco), este, este + 1, este + 2, este + 3])].sort((a, b) => a - b);
+  if (!anos.includes(anoVisao)) anoVisao = este;
   $('v-ano').replaceChildren(...anos.map(a => new Option(a, a)));
   $('v-ano').value = anoVisao;
   if (!banco.responsaveis.includes(filtro)) filtro = '';
   $('v-responsavel').replaceChildren(new Option('Todos', ''), ...banco.responsaveis.map(n => new Option(n, n)));
   $('v-responsavel').value = filtro;
+  segFiltro();
   // Só a tela visível é desenhada.
   if (abaAtual === 'painel') desenharPainel(banco, anoVisao, filtro || null);
-  if (abaAtual === 'orcamento') desenharOrcamento(banco, anoVisao, filtro || null);
-  if (abaAtual === 'investimentos') desenharInvestimentos(banco, anoVisao);
+  if (abaAtual === 'orcamento') desenharOrcamento(banco, anoVisao, filtro || null, { abrir: abrirOrcamento, copiar });
+  if (abaAtual === 'investimentos') desenharInvestimentos(banco, anoVisao, { abrir: abrirAporte, metas: abrirMetas });
 }
 
 async function diagnostico() {
@@ -212,7 +257,7 @@ function aba(nome) {
   }
   $('titulo').textContent = ABAS[nome];
   $('filtros-visao').hidden = !['painel', 'orcamento', 'investimentos'].includes(nome);
-  $('campo-filtro').hidden = nome === 'investimentos';
+  $('filtros-visao').classList.toggle('sem-responsavel', nome === 'investimentos');
   if (nome === 'config') diagnostico();
   if (banco) desenharVisoes();
 }
@@ -241,6 +286,8 @@ function bloquear() {
   document.querySelectorAll('form').forEach(f => f.reset());
   $('lista').replaceChildren();
   $('lixeira').replaceChildren();
+  rascunhos.clear();
+  for (const id of ['fixas-lista', 'fixas-opcoes', 'm-meses']) $(id).replaceChildren();
   for (const id of ['p-cartoes', 'p-graficos', 'o-conteudo', 'i-conteudo']) $(id).replaceChildren();
   filtro = '';
   for (const id of ['t-receitas', 't-despesas', 't-pendente', 't-realizado', 't-previsto']) $(id).textContent = '';
@@ -271,8 +318,11 @@ function abrirLancamento(l) {
   $('f-data').value = l?.dataPagamento || '';
   $('excluir').hidden = !l;
   $('erro-lancamento').textContent = '';
+  $('f-fixa').checked = !!l && ehFixa(banco, l);
   // Um pagamento importado sem data continua vazio até a pessoa informar.
   ajustarData(!l);
+  segTipo();
+  segStatus();
   $('dialogo').showModal();
 }
 
@@ -292,8 +342,17 @@ $('form-lancamento').addEventListener('submit', async ev => {
     status: $('f-status').value,
     dataPagamento: $('f-data').value,
   };
+  const repetir = $('f-fixa').checked;
+  const antes = editando;
+  const eraFixa = !!antes && ehFixa(banco, antes);
   try {
-    await alterar(b => salvarLancamento(b, dados));
+    await alterar(b => {
+      let novo = salvarLancamento(b, dados);
+      const limpo = { ...dados, descricao: dados.descricao.trim() };
+      if (eraFixa && (!repetir || chaveFixa(antes) !== chaveFixa(limpo))) novo = ligarFixa(novo, antes, false);
+      if (repetir) novo = ligarFixa(novo, limpo, true);
+      return novo;
+    });
     periodo = { ano: dados.ano, mes: dados.mes };
     desenhar();
     $('dialogo').close();
@@ -424,6 +483,263 @@ $('assumir-demo').addEventListener('click', async () => {
     avisar('Aviso removido. Os dados continuam no app.');
   } catch (e) {
     avisar(e.message);
+  }
+});
+
+// ---------- Contas fixas ----------
+
+const rascunhos = new Map();   // valores digitados e ainda não lançados
+
+function desenharFixas() {
+  const hoje = new Date();
+  const passado = periodo.ano * 12 + periodo.mes < hoje.getFullYear() * 12 + hoje.getMonth() + 1;
+  const temFixas = (banco.fixas || []).length > 0;
+  const faltam = passado ? [] : faltandoNoMes(banco, periodo.ano, periodo.mes);
+  $('fixas').hidden = passado || (!temFixas && !banco.lancamentos.length);
+  $('editar-fixas').textContent = temFixas ? 'Editar lista' : 'Montar lista';
+  $('fixas-texto').textContent = !temFixas ? 'Monte a lista uma vez. Depois, todo mês você só digita o valor.'
+    : faltam.length ? 'Digite o valor e toque em Lançar.' : 'Todas as contas fixas deste mês já foram lançadas.';
+
+  const ordem = [...faltam].sort((a, b) => banco.responsaveis.indexOf(a.responsavel) - banco.responsaveis.indexOf(b.responsavel) ||
+    (a.tipo === b.tipo ? a.nome.localeCompare(b.nome, 'pt-BR') : a.tipo === 'receita' ? -1 : 1));
+  const linhas = [];
+  let grupo = null;
+  for (const f of ordem) {
+    if (f.responsavel !== grupo) linhas.push(el('li', 'grupo', grupo = f.responsavel));
+    const li = el('li', 'fixa');
+    const nome = el('span', 'nome', f.nome);
+    nome.append(el('small', '', f.ultimo === null ? 'Sem valor anterior' : `Último: ${formatarValor(f.ultimo)}`));
+    const campo = el('input');
+    const marca = `${f.id}|${periodo.ano}|${periodo.mes}`;
+    campo.type = 'text';
+    campo.inputMode = 'decimal';
+    campo.placeholder = 'Valor';
+    campo.autocomplete = 'off';
+    campo.setAttribute('aria-label', `Valor de ${f.nome}, ${f.responsavel}`);
+    campo.value = rascunhos.get(marca) || '';
+    const botao = el('button', 'pagar', 'Lançar');
+    botao.type = 'button';
+    const { ano, mes } = periodo;
+    const lancar = async () => {
+      const valor = lerValor(campo.value);
+      if (valor === null) { avisar('Informe um valor válido, como 150,00.'); campo.focus(); return; }
+      botao.disabled = true;
+      try {
+        rascunhos.delete(marca);
+        await alterar(b => lancarFixa(b, f.id, ano, mes, valor));
+        avisar(`${f.nome} lançado.`);
+      } catch (e) {
+        rascunhos.set(marca, campo.value);
+        botao.disabled = false;
+        avisar(`Não foi possível salvar: ${e.message}`);
+      }
+    };
+    campo.addEventListener('input', () => rascunhos.set(marca, campo.value));
+    campo.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); lancar(); } });
+    botao.addEventListener('click', lancar);
+    li.append(nome, campo, botao);
+    linhas.push(li);
+  }
+  $('fixas-lista').replaceChildren(...linhas);
+}
+
+let opcoes = [];
+
+$('editar-fixas').addEventListener('click', () => {
+  const atuais = banco.fixas || [];
+  const sugestoes = sugerirFixas(banco);
+  // Com lista já salva, vale o que está salvo; sem lista, vale a sugestão.
+  opcoes = [...atuais.map(f => ({ ...f, marcada: true })),
+    ...sugestoes.filter(s => !atuais.some(f => f.chave === s.chave)).map(s => ({ ...s, marcada: !atuais.length && s.marcada }))];
+  const blocos = [];
+  for (const nome of banco.responsaveis) {
+    blocos.push(el('h3', '', nome));
+    const doNome = opcoes.filter(o => o.responsavel === nome)
+      .sort((a, b) => Number(b.marcada) - Number(a.marcada) || a.descricao.localeCompare(b.descricao, 'pt-BR'));
+    for (const o of doNome) {
+      const rotulo = el('label', 'marcar');
+      const caixa = el('input');
+      caixa.type = 'checkbox';
+      caixa.checked = o.marcada;
+      caixa.addEventListener('change', () => { o.marcada = caixa.checked; });
+      const texto = el('span', '', o.descricao);
+      const detalhe = [o.tipo === 'receita' ? 'Receita' : 'Despesa'];
+      if (o.parcela) detalhe.push(`parcela ${o.parcela.numero} de ${o.parcela.total} em ${MESES[o.parcela.mes - 1].toLocaleLowerCase('pt-BR')}`);
+      else if (o.meses) detalhe.push(o.meses === 1 ? '1 mês' : `${o.meses} meses`);
+      texto.append(el('small', '', detalhe.join(' · ')));
+      rotulo.append(caixa, texto);
+      blocos.push(rotulo);
+    }
+  }
+  $('fixas-opcoes').replaceChildren(...blocos);
+  $('dialogo-fixas').showModal();
+});
+
+$('fixas-cancelar').addEventListener('click', () => $('dialogo-fixas').close());
+
+$('form-fixas').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  try {
+    await alterar(b => definirFixas(b, opcoes.filter(o => o.marcada)));
+    $('dialogo-fixas').close();
+    avisar('Lista salva.');
+  } catch (e) {
+    avisar(e.message);
+  }
+});
+
+// ---------- Orçamento e metas (12 meses) ----------
+
+let emEdicao = null;   // { modo: 'orcamento' | 'metas', id, ano }
+const emTexto = v => (v ? (v / 100).toFixed(2).replace('.', ',') : '');
+
+function montarMeses(valores) {
+  $('m-meses').replaceChildren(...MESES.map((nome, i) => {
+    const rotulo = el('label', '', nome.slice(0, 3));
+    const campo = el('input');
+    campo.type = 'text';
+    campo.inputMode = 'decimal';
+    campo.placeholder = '0,00';
+    campo.setAttribute('aria-label', nome);
+    campo.value = emTexto(valores[i]);
+    rotulo.append(campo);
+    return rotulo;
+  }));
+}
+
+function abrirMeses(titulo, edicao, valores) {
+  emEdicao = edicao;
+  $('form-meses').reset();
+  $('meses-titulo').textContent = titulo;
+  $('meses-item').hidden = edicao.modo !== 'orcamento';
+  $('m-excluir').hidden = !edicao.id;
+  $('erro-meses').textContent = '';
+  montarMeses(valores);
+  $('dialogo-meses').showModal();
+}
+
+function abrirOrcamento(item) {
+  abrirMeses(item ? `Orçamento ${item.ano}` : `Novo item de ${anoVisao}`,
+    { modo: 'orcamento', id: item?.id, ano: item?.ano || anoVisao }, item?.valores || []);
+  $('m-responsavel').replaceChildren(...banco.responsaveis.map(n => new Option(n, n)));
+  $('m-tipo').value = item?.tipo || 'despesa';
+  $('m-descricao').value = item?.descricao || '';
+  $('m-responsavel').value = item?.responsavel || filtro || banco.responsaveis[0];
+  segTipoOrcamento();
+}
+
+function abrirMetas() {
+  const valores = MESES.map((_, i) => (banco.metas || []).filter(m => m.ano === anoVisao && m.mes === i + 1).reduce((s, m) => s + m.valor, 0));
+  abrirMeses(`Meta de investimento ${anoVisao}`, { modo: 'metas', ano: anoVisao }, valores);
+}
+
+async function copiar(de, para) {
+  if (!confirm(`Copiar o orçamento de ${de} para ${para}? Depois você pode alterar ou excluir cada item.`)) return;
+  try {
+    await alterar(b => copiarOrcamento(b, de, para));
+    avisar('Orçamento copiado.');
+  } catch (e) {
+    avisar(e.message);
+  }
+}
+
+$('m-preencher').addEventListener('click', () => {
+  if (lerValor($('m-todos').value) === null) { $('erro-meses').textContent = 'Informe o valor, como 150,00.'; return; }
+  $('erro-meses').textContent = '';
+  $('m-meses').querySelectorAll('input').forEach(c => { c.value = $('m-todos').value; });
+});
+
+$('m-cancelar').addEventListener('click', () => $('dialogo-meses').close());
+
+$('m-excluir').addEventListener('click', async () => {
+  if (!emEdicao?.id || !confirm('Excluir este item do orçamento? Não há lixeira para ele.')) return;
+  try {
+    await alterar(b => excluirOrcamento(b, emEdicao.id));
+    $('dialogo-meses').close();
+    avisar('Item excluído.');
+  } catch (e) {
+    $('erro-meses').textContent = e.message;
+  }
+});
+
+$('form-meses').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const valores = [...$('m-meses').querySelectorAll('input')].map(c => (c.value.trim() ? lerValor(c.value) : 0));
+  const { modo, id, ano } = emEdicao;
+  try {
+    await alterar(b => (modo === 'metas' ? definirMetas(b, ano, valores) : salvarOrcamento(b, {
+      id, ano, valores, tipo: $('m-tipo').value, descricao: $('m-descricao').value, responsavel: $('m-responsavel').value,
+    })));
+    $('dialogo-meses').close();
+    avisar('Salvo.');
+  } catch (e) {
+    $('erro-meses').textContent = e.message;
+  }
+});
+
+// ---------- Aporte ----------
+
+let aporteId = null;
+let salvandoAporte = false;
+const OUTRO = '__outro';
+
+function ajustarOutro() { $('campo-outro').hidden = $('a-tipo').value !== OUTRO; }
+$('a-tipo').addEventListener('change', ajustarOutro);
+
+function abrirAporte(a) {
+  aporteId = a?.id || null;
+  $('form-aporte').reset();
+  $('aporte-titulo').textContent = a ? 'Editar aporte' : 'Novo aporte';
+  const tipos = [...new Set([...MODALIDADES, ...(banco.aportes || []).map(x => x.modalidade)])];
+  $('a-tipo').replaceChildren(...tipos.map(t => new Option(t, t)), new Option('Outro (digitar)', OUTRO));
+  $('a-mes').replaceChildren(...MESES.map((n, i) => new Option(n, i + 1)));
+  const hoje = new Date();
+  $('a-tipo').value = a?.modalidade || MODALIDADES[0];
+  $('a-instituicao').value = a?.instituicao || '';
+  $('a-mes').value = a?.mes || (anoVisao === hoje.getFullYear() ? hoje.getMonth() + 1 : 1);
+  $('a-ano').value = a?.ano || anoVisao;
+  $('a-valor').value = emTexto(a?.valor);
+  $('a-excluir').hidden = !a;
+  $('erro-aporte').textContent = '';
+  ajustarOutro();
+  $('dialogo-aporte').showModal();
+}
+
+$('a-cancelar').addEventListener('click', () => $('dialogo-aporte').close());
+
+$('a-excluir').addEventListener('click', async () => {
+  if (!aporteId || !confirm('Excluir este aporte? Não há lixeira para ele.')) return;
+  try {
+    await alterar(b => excluirAporte(b, aporteId));
+    $('dialogo-aporte').close();
+    avisar('Aporte excluído.');
+  } catch (e) {
+    $('erro-aporte').textContent = e.message;
+  }
+});
+
+$('form-aporte').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (salvandoAporte) return;
+  salvandoAporte = true;
+  const dados = {
+    id: aporteId,
+    modalidade: $('a-tipo').value === OUTRO ? $('a-outro').value : $('a-tipo').value,
+    instituicao: $('a-instituicao').value,
+    mes: Number($('a-mes').value),
+    ano: Number($('a-ano').value),
+    valor: lerValor($('a-valor').value),
+  };
+  try {
+    await alterar(b => salvarAporte(b, dados));
+    anoVisao = dados.ano;
+    desenhar();
+    $('dialogo-aporte').close();
+    avisar('Aporte salvo.');
+  } catch (e) {
+    $('erro-aporte').textContent = e.message;
+  } finally {
+    salvandoAporte = false;
   }
 });
 

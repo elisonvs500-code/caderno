@@ -17,6 +17,7 @@
   <!-- Primeiro uso -->
   <section id="tela-inicio" class="tela centro" hidden>
     <div class="cartao estreito">
+      <img class="logo" src="icon-180.png" alt="" width="72" height="72">
       <h1>Finanças</h1>
       <div id="aviso-instalar" class="aviso" hidden>
         <p><strong>Antes de criar a senha:</strong> no Safari, toque em Compartilhar e em <strong>Adicionar à Tela de Início</strong>. Depois abra o app pelo ícone. Os dados do ícone e os do Safari são separados.</p>
@@ -37,9 +38,11 @@
   <!-- Bloqueio -->
   <section id="tela-bloqueio" class="tela centro" hidden>
     <form id="form-bloqueio" class="cartao estreito">
+      <img class="logo" src="icon-180.png" alt="" width="72" height="72">
       <h1>Finanças</h1>
       <label>Senha do app<input type="password" id="senha" autocomplete="current-password" required></label>
       <button type="submit" class="principal">Entrar</button>
+      <p class="nota" data-icone="escudo">Dados cifrados neste aparelho</p>
     </form>
   </section>
 
@@ -47,22 +50,22 @@
   <section id="tela-app" class="tela" hidden>
     <header>
       <h1 id="titulo">Painel</h1>
-      <nav>
-        <button type="button" id="aba-painel" class="aba ativa"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg><span>Painel</span></button>
-        <button type="button" id="aba-lancamentos" class="aba"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Lançamentos</span></button>
-        <button type="button" id="aba-orcamento" class="aba"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Orçamento</span></button>
-        <button type="button" id="aba-investimentos" class="aba"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Investimentos</span></button>
-        <button type="button" id="aba-config" class="aba"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Configurações</span></button>
-        <button type="button" id="bloquear" class="aba"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Bloquear</span></button>
+      <div id="filtros-visao" class="filtros">
+        <select id="v-responsavel" aria-label="Responsável"></select>
+        <span class="escolha-ano" data-icone="calendario"><select id="v-ano" aria-label="Ano"></select></span>
+      </div>
+      <nav aria-label="Seções">
+        <div class="marca-app"><img src="icon-180.png" alt="" width="36" height="36"><strong>Finanças</strong></div>
+        <button type="button" id="aba-painel" class="aba ativa" data-icone="painel"><span>Painel</span></button>
+        <button type="button" id="aba-lancamentos" class="aba" data-icone="lista"><span>Lançamentos</span></button>
+        <button type="button" id="aba-orcamento" class="aba" data-icone="calendario"><span>Orçamento</span></button>
+        <button type="button" id="aba-investimentos" class="aba" data-icone="tendencia"><span>Investimentos</span></button>
+        <button type="button" id="aba-config" class="aba" data-icone="ajustes"><span>Configurações</span></button>
+        <button type="button" id="bloquear" class="aba" data-icone="cadeado"><span>Bloquear</span></button>
       </nav>
     </header>
 
     <p id="faixa-demo" class="aviso" hidden><strong>Dados de demonstração.</strong> Apague em Configurações antes de registrar os dados reais.</p>
-    <div id="filtros-visao" class="filtros">
-      <label>Ano<select id="v-ano"></select></label>
-      <label id="campo-filtro">Responsável<select id="v-responsavel"></select></label>
-    </div>
-
     <main id="painel-painel">
       <div id="p-cartoes" class="resumo"></div>
       <div id="p-graficos"></div>
@@ -74,25 +77,32 @@
     <main id="painel-lancamentos" hidden>
       <button type="button" id="alerta-backup" class="aviso" hidden></button>
       <div class="barra">
-        <button type="button" id="mes-anterior" aria-label="Mês anterior">‹</button>
-        <strong id="mes-atual"></strong>
-        <button type="button" id="mes-seguinte" aria-label="Próximo mês">›</button>
-        <button type="button" id="novo" class="principal">+ Novo</button>
+        <div class="mes">
+          <button type="button" id="mes-anterior" aria-label="Mês anterior" data-icone="esquerda"></button>
+          <strong id="mes-atual"></strong>
+          <button type="button" id="mes-seguinte" aria-label="Próximo mês" data-icone="direita"></button>
+        </div>
+        <button type="button" id="novo" class="principal" data-icone="mais">Novo</button>
       </div>
-      <div class="resumo">
-        <div class="cartao"><span>Receitas</span><b id="t-receitas"></b></div>
-        <div class="cartao"><span>Despesas</span><b id="t-despesas"></b></div>
-        <div class="cartao"><span>Despesas pendentes</span><b id="t-pendente"></b></div>
-        <div class="cartao"><span>Saldo realizado</span><b id="t-realizado"></b></div>
-        <div class="cartao"><span>Saldo previsto</span><b id="t-previsto"></b></div>
+      <div class="quadro cinco">
+        <div><span class="rotulo" data-icone="entrada">Receitas</span><b id="t-receitas"></b></div>
+        <div><span class="rotulo" data-icone="saida">Despesas</span><b id="t-despesas"></b></div>
+        <div><span class="rotulo" data-icone="relogio">Pendentes</span><b id="t-pendente"></b></div>
+        <div><span class="rotulo">Saldo realizado</span><b id="t-realizado"></b></div>
+        <div><span class="rotulo">Saldo previsto</span><b id="t-previsto"></b></div>
       </div>
+      <section class="cartao" id="fixas">
+        <div class="fixas-topo"><h2 data-icone="calendario">Contas fixas</h2><button type="button" id="editar-fixas" class="link">Editar lista</button></div>
+        <p id="fixas-texto" class="suave"></p>
+        <ul id="fixas-lista"></ul>
+      </section>
       <ul id="lista" class="lista"></ul>
-      <p id="vazio" class="suave">Nenhum lançamento neste mês.</p>
+      <p id="vazio" class="vazio" data-icone="lista">Nenhum lançamento neste mês. Toque em Novo para começar.</p>
     </main>
 
     <main id="painel-config" hidden>
       <div class="cartao">
-        <h2>Aparência</h2>
+        <h2 data-icone="paleta">Aparência</h2>
         <div class="temas">
           <button type="button" class="tema" data-tema="a" aria-pressed="false"><span class="amostra a"></span>Oceano</button>
           <button type="button" class="tema" data-tema="b" aria-pressed="false"><span class="amostra b"></span>Esmeralda</button>
@@ -101,25 +111,25 @@
         </div>
       </div>
       <div class="cartao">
-        <h2>Backup</h2>
+        <h2 data-icone="nuvem">Backup</h2>
         <p id="info-backup"></p>
         <button type="button" id="fazer-backup" class="principal">Fazer backup agora</button>
         <button type="button" data-acao="restaurar">Restaurar backup</button>
         <p class="suave">Salve em Arquivos, no iCloud Drive. O arquivo abre com a senha que o app tinha quando foi criado.</p>
       </div>
       <form id="form-nomes" class="cartao">
-        <h2>Responsáveis</h2>
+        <h2 data-icone="pessoas">Responsáveis</h2>
         <label>Primeiro<input type="text" id="nome-1" maxlength="30" required></label>
         <label>Segundo<input type="text" id="nome-2" maxlength="30" required></label>
         <button type="submit">Salvar nomes</button>
       </form>
       <div class="cartao">
-        <h2>Lixeira (30 dias)</h2>
+        <h2 data-icone="lixo">Lixeira (30 dias)</h2>
         <ul id="lixeira" class="lista"></ul>
         <p id="lixeira-vazia" class="suave">Vazia.</p>
       </div>
       <div class="cartao">
-        <h2>Demonstração</h2>
+        <h2 data-icone="exemplo">Demonstração</h2>
         <p class="suave">Carrega dados de exemplo para você ver o app preenchido. Eles ficam marcados e podem ser apagados sem tocar no que você digitou.</p>
         <input type="file" id="arquivo-demo" accept=".json,application/json" hidden>
         <button type="button" id="importar-demo">Importar arquivo de demonstração</button>
@@ -127,11 +137,11 @@
         <button type="button" id="apagar-demo" class="perigo" hidden>Apagar demonstração</button>
       </div>
       <div class="cartao">
-        <h2>Diagnóstico</h2>
+        <h2 data-icone="info">Diagnóstico</h2>
         <dl id="diagnostico"></dl>
       </div>
       <div class="cartao">
-        <h2>Apagar tudo</h2>
+        <h2 data-icone="alerta">Apagar tudo</h2>
         <p class="suave">Remove os dados deste app neste aparelho. Use depois dos testes.</p>
         <button type="button" id="apagar-tudo" class="perigo">Apagar todos os dados</button>
       </div>
@@ -151,10 +161,65 @@
       </div>
       <label>Status<select id="f-status"><option value="pendente">Pendente</option><option value="pago">Pago</option></select></label>
       <label id="campo-data">Data do pagamento<input type="date" id="f-data"></label>
+      <label class="marcar"><input type="checkbox" id="f-fixa"> Repetir todo mês (conta fixa)</label>
       <p id="erro-lancamento" class="erro" role="alert"></p>
       <div class="acoes">
         <button type="button" id="excluir" class="perigo">Excluir</button>
         <button type="button" id="cancelar">Cancelar</button>
+        <button type="submit" class="principal">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-fixas">
+    <form id="form-fixas">
+      <h2>Contas fixas</h2>
+      <p class="suave">Marque o que se repete todo mês. Você só vai digitar o valor.</p>
+      <div id="fixas-opcoes"></div>
+      <div class="acoes fixo">
+        <button type="button" id="fixas-cancelar">Cancelar</button>
+        <button type="submit" class="principal">Salvar lista</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-meses">
+    <form id="form-meses" autocomplete="off">
+      <h2 id="meses-titulo"></h2>
+      <div id="meses-item">
+        <label>Tipo<select id="m-tipo"><option value="despesa">Despesa</option><option value="receita">Receita</option></select></label>
+        <label>Descrição<input type="text" id="m-descricao" maxlength="80"></label>
+        <label>Responsável<select id="m-responsavel"></select></label>
+      </div>
+      <div class="preencher">
+        <label>Mesmo valor todo mês<input type="text" id="m-todos" inputmode="decimal" placeholder="0,00"></label>
+        <button type="button" id="m-preencher">Preencher os 12</button>
+      </div>
+      <div id="m-meses" class="doze"></div>
+      <p id="erro-meses" class="erro" role="alert"></p>
+      <div class="acoes fixo">
+        <button type="button" id="m-excluir" class="perigo">Excluir</button>
+        <button type="button" id="m-cancelar">Cancelar</button>
+        <button type="submit" class="principal">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dialogo-aporte">
+    <form id="form-aporte" autocomplete="off">
+      <h2 id="aporte-titulo"></h2>
+      <label>Tipo de investimento<select id="a-tipo"></select></label>
+      <label id="campo-outro">Qual?<input type="text" id="a-outro" maxlength="40"></label>
+      <label>Instituição (opcional)<input type="text" id="a-instituicao" maxlength="40"></label>
+      <div class="dupla">
+        <label>Mês<select id="a-mes"></select></label>
+        <label>Ano<input type="number" id="a-ano" min="2000" max="2100"></label>
+      </div>
+      <label>Valor aplicado (R$)<input type="text" id="a-valor" inputmode="decimal" placeholder="0,00"></label>
+      <p id="erro-aporte" class="erro" role="alert"></p>
+      <div class="acoes">
+        <button type="button" id="a-excluir" class="perigo">Excluir</button>
+        <button type="button" id="a-cancelar">Cancelar</button>
         <button type="submit" class="principal">Salvar</button>
       </div>
     </form>

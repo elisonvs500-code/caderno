@@ -1,6 +1,6 @@
 // Regras de dados, sem acesso à tela. Nenhum nome ou valor pessoal fica no código.
 
-export const VERSAO = '0.4.0';
+export const VERSAO = '0.8.0';
 export const ITERACOES = 600000;
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -91,6 +91,7 @@ export function renomearResponsaveis(banco, novos) {
     responsaveis: nomes,
     lancamentos: banco.lancamentos.map(l => ({ ...l, responsavel: nomes[banco.responsaveis.indexOf(l.responsavel)] })),
     orcamento: (banco.orcamento || []).map(o => ({ ...o, responsavel: nomes[banco.responsaveis.indexOf(o.responsavel)] })),
+    fixas: (banco.fixas || []).map(f => ({ ...f, responsavel: nomes[banco.responsaveis.indexOf(f.responsavel)] })),
   };
 }
 
@@ -268,4 +269,185 @@ export async function abrir(envelope, senha) {
     throw new Error('Formato de dados não reconhecido.');
   }
   return { banco, sessao: { sal, iteracoes: envelope.kdf.iteracoes, chave } };
+}
+
+// ---------- Contas fixas ----------
+
+const FIM_PARCELA = /\s*-?\s*(\d{1,3})\s*\/\s*(\d{1,3})\s*$/;
+const indice = x => x.ano * 12 + x.mes - 1;
+const semParcela = descricao => String(descricao).replace(FIM_PARCELA, '').trim();
+export const chaveNome = descricao => semParcela(descricao).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+export const chaveFixa = l => `${l.responsavel}|${l.tipo}|${chaveNome(l.descricao)}`;
+
+function lerParcela(l) {
+  const m = String(l.descricao).match(FIM_PARCELA);
+  if (!m) return null;
+  const numero = Number(m[1]), total = Number(m[2]);
+  return numero >= 1 && total >= 2 && numero <= total ? { numero, total, ano: l.ano, mes: l.mes } : null;
+}
+
+const molde = l => ({ chave: chaveFixa(l), descricao: semParcela(l.descricao), tipo: l.tipo, responsavel: l.responsavel, parcela: lerParcela(l) });
+
+// Candidatas tiradas do que já foi lançado. "marcada" é só a sugestão inicial; quem decide é a pessoa.
+export function sugerirFixas(banco) {
+  const vivos = banco.lancamentos.filter(l => !l.excluidoEm);
+  if (!vivos.length) return [];
+  const ultimoDe = nome => Math.max(...vivos.filter(l => l.responsavel === nome).map(indice));
+  const grupos = new Map();
+  for (const l of vivos) {
+    const g = grupos.get(chaveFixa(l)) || { meses: new Set(), ultimo: l };
+    g.meses.add(indice(l));
+    if (indice(l) >= indice(g.ultimo)) g.ultimo = l;
+    grupos.set(chaveFixa(l), g);
+  }
+  return [...grupos.values()].map(g => {
+    const m = molde(g.ultimo);
+    // Parcela só está em curso se apareceu no último mês lançado por aquela pessoa.
+    const atraso = ultimoDe(m.responsavel) - indice(g.ultimo);
+    const marcada = m.parcela ? atraso === 0 && m.parcela.numero < m.parcela.total : atraso <= 2 && g.meses.size >= 4;
+    return { ...m, meses: g.meses.size, marcada };
+  });
+}
+
+export function definirFixas(banco, lista) {
+  const fixas = lista.map(({ chave, descricao, tipo, responsavel, parcela }) =>
+    ({ id: (banco.fixas || []).find(f => f.chave === chave)?.id || crypto.randomUUID(), chave, descricao, tipo, responsavel, parcela }));
+  return { ...banco, fixas };
+}
+
+export function ehFixa(banco, lancamento) {
+  return (banco.fixas || []).some(f => f.chave === chaveFixa(lancamento));
+}
+
+export function ligarFixa(banco, lancamento, ligada) {
+  const chave = chaveFixa(lancamento);
+  const resto = (banco.fixas || []).filter(f => f.chave !== chave);
+  if (!ligada) return { ...banco, fixas: resto };
+  const antiga = (banco.fixas || []).find(f => f.chave === chave);
+  const nova = molde(lancamento);
+  return { ...banco, fixas: [...resto, { ...nova, id: antiga?.id || crypto.randomUUID(), parcela: nova.parcela || antiga?.parcela || null }] };
+}
+
+// Contas fixas que ainda não têm lançamento no mês. Parcelas param na última.
+export function faltandoNoMes(banco, ano, mes) {
+  const alvo = indice({ ano, mes });
+  const vivos = banco.lancamentos.filter(l => !l.excluidoEm);
+  const lancadas = new Set(vivos.filter(l => indice(l) === alvo).map(chaveFixa));
+  return (banco.fixas || []).flatMap(f => {
+    if (lancadas.has(f.chave)) return [];
+    let nome = f.descricao;
+    if (f.parcela) {
+      const numero = f.parcela.numero + alvo - indice(f.parcela);
+      if (numero < 1 || numero > f.parcela.total) return [];
+      nome = `${f.descricao} ${numero}/${f.parcela.total}`;
+    }
+    const antes = vivos.filter(l => chaveFixa(l) === f.chave && indice(l) < alvo).sort((a, b) => indice(b) - indice(a))[0];
+    return [{ ...f, nome, ultimo: antes ? antes.valor : null }];
+  });
+}
+
+export function lancarFixa(banco, id, ano, mes, valor) {
+  const f = faltandoNoMes(banco, ano, mes).find(x => x.id === id);
+  if (!f) throw new Error('Essa conta já foi lançada neste mês.');
+  return salvarLancamento(banco, { tipo: f.tipo, descricao: f.nome, valor, responsavel: f.responsavel, ano, mes, status: 'pendente' });
+}
+
+// ---------- Observações ----------
+
+// Comparações simples com os meses anteriores do mesmo ano. Não são previsão nem conselho.
+export function observacoes(banco, ano, mes, responsavel = null) {
+  const meus = x => x.ano === ano && (!responsavel || x.responsavel === responsavel);
+  const despesas = banco.lancamentos.filter(l => !l.excluidoEm && l.tipo === 'despesa' && meus(l));
+  const doMesAtual = despesas.filter(l => l.mes === mes);
+  const soma = lista => lista.reduce((s, x) => s + x.valor, 0);
+  const nomeMes = MESES[mes - 1].toLocaleLowerCase('pt-BR');
+  const frases = [];
+  const falta = faltandoNoMes(banco, ano, mes).filter(f => !responsavel || f.responsavel === responsavel).length;
+  if (falta) frases.push(`Ainda ${falta === 1 ? 'falta 1 conta fixa' : `faltam ${falta} contas fixas`} para lançar em ${nomeMes}.`);
+  if (!doMesAtual.length) return [...frases, `Nenhuma despesa lançada em ${nomeMes}.`];
+
+  const total = soma(doMesAtual);
+  const anteriores = [...new Set(despesas.filter(l => l.mes < mes).map(l => l.mes))];
+  if (anteriores.length) {
+    const media = soma(despesas.filter(l => l.mes < mes)) / anteriores.length;
+    const dif = Math.round(100 * (total - media) / media);
+    frases.push(`Despesas lançadas em ${nomeMes}: ${formatarValor(total)}, ${dif === 0 ? 'na média' : `${Math.abs(dif)}% ${dif > 0 ? 'acima' : 'abaixo'} da média`} dos meses anteriores.`);
+  } else {
+    frases.push(`Despesas lançadas em ${nomeMes}: ${formatarValor(total)}.`);
+  }
+
+  // Item a item: só o que variou mais de R$ 20 e mais de 10% sobre a média dos meses em que apareceu.
+  const variacoes = [...new Set(doMesAtual.map(l => chaveNome(l.descricao)))].flatMap(chave => {
+    const antes = despesas.filter(l => l.mes < mes && chaveNome(l.descricao) === chave);
+    const meses = new Set(antes.map(l => l.mes)).size;
+    if (meses < 2) return [];
+    const agora = doMesAtual.filter(l => chaveNome(l.descricao) === chave);
+    const media = soma(antes) / meses, valor = soma(agora), dif = valor - media;
+    return Math.abs(dif) >= 2000 && Math.abs(dif) >= media / 10 ? [{ nome: semParcela(agora[0].descricao), valor, dif }] : [];
+  });
+  const maiores = sinal => variacoes.filter(v => v.dif * sinal > 0).sort((a, b) => (b.dif - a.dif) * sinal);
+  for (const v of maiores(1).slice(0, 2)) frases.push(`Você está gastando mais em ${v.nome}: ${formatarValor(v.valor)}, ${formatarValor(Math.round(v.dif))} acima da média.`);
+  for (const v of maiores(-1).slice(0, 1)) frases.push(`Está gastando menos em ${v.nome}: ${formatarValor(v.valor)}, ${formatarValor(Math.round(-v.dif))} abaixo da média.`);
+
+  const maior = [...doMesAtual].sort((a, b) => b.valor - a.valor)[0];
+  if (total) frases.push(`Maior despesa: ${semParcela(maior.descricao)}, ${Math.round(100 * maior.valor / total)}% do mês.`);
+  const pendentes = doMesAtual.filter(l => l.status === 'pendente');
+  if (pendentes.length) frases.push(`A pagar: ${pendentes.length} ${pendentes.length === 1 ? 'conta' : 'contas'}, ${formatarValor(soma(pendentes))}.`);
+  return frases;
+}
+
+// ---------- Orçamento e investimentos ----------
+
+export const MODALIDADES = ['Tesouro Selic', 'Tesouro IPCA+', 'Tesouro Prefixado', 'CDB', 'LCI / LCA', 'Caixinha / conta remunerada',
+  'Poupança', 'Previdência Privada', 'Fundos de investimento', 'Ações', 'Fundos imobiliários (FIIs)', 'ETFs', 'Bitcoin', 'Outras criptomoedas'];
+
+const anoValido = a => Number.isInteger(a) && a >= 2000 && a <= 2100;
+const valorValido = v => Number.isSafeInteger(v) && v >= 0;
+const dozeValores = v => Array.isArray(v) && v.length === 12 && v.every(valorValido);
+
+// Cria ou altera. Devolve um banco novo.
+function gravarItem(lista, id, dados) {
+  return id ? lista.map(x => (x.id === id ? { ...x, ...dados } : x)) : [...lista, { id: crypto.randomUUID(), ...dados }];
+}
+
+export function salvarOrcamento(banco, d) {
+  const item = { tipo: d.tipo, descricao: String(d.descricao || '').trim(), responsavel: d.responsavel, ano: d.ano, valores: d.valores };
+  if (item.tipo !== 'receita' && item.tipo !== 'despesa') throw new Error('Escolha Receita ou Despesa.');
+  if (!item.descricao) throw new Error('Informe a descrição.');
+  if (!banco.responsaveis.includes(item.responsavel)) throw new Error('Escolha o responsável.');
+  if (!anoValido(item.ano)) throw new Error('Informe o ano.');
+  if (!dozeValores(item.valores)) throw new Error('Confira os valores dos meses, como 150,00.');
+  return { ...banco, orcamento: gravarItem(banco.orcamento || [], d.id, item) };
+}
+
+export function excluirOrcamento(banco, id) {
+  return { ...banco, orcamento: (banco.orcamento || []).filter(o => o.id !== id) };
+}
+
+// Copia os itens de um ano para outro que ainda está vazio. O ano de origem não muda.
+export function copiarOrcamento(banco, de, para) {
+  const atual = banco.orcamento || [];
+  if (atual.some(o => o.ano === para)) throw new Error(`O orçamento de ${para} já tem itens.`);
+  const copias = atual.filter(o => o.ano === de).map(({ demo, ...o }) => ({ ...o, id: crypto.randomUUID(), ano: para, valores: [...o.valores] }));
+  return { ...banco, orcamento: [...atual, ...copias] };
+}
+
+export function salvarAporte(banco, d) {
+  const item = { modalidade: String(d.modalidade || '').trim(), instituicao: String(d.instituicao || '').trim(), ano: d.ano, mes: d.mes, valor: d.valor };
+  if (!item.modalidade) throw new Error('Escolha o tipo de investimento.');
+  if (!anoValido(item.ano)) throw new Error('Informe o ano.');
+  if (!Number.isInteger(item.mes) || item.mes < 1 || item.mes > 12) throw new Error('Escolha o mês.');
+  if (!valorValido(item.valor) || item.valor === 0) throw new Error('Informe um valor válido, como 150,00.');
+  return { ...banco, aportes: gravarItem(banco.aportes || [], d.id, item) };
+}
+
+export function excluirAporte(banco, id) {
+  return { ...banco, aportes: (banco.aportes || []).filter(a => a.id !== id) };
+}
+
+export function definirMetas(banco, ano, valores) {
+  if (!anoValido(ano) || !dozeValores(valores)) throw new Error('Confira os valores dos meses, como 150,00.');
+  const outras = (banco.metas || []).filter(m => m.ano !== ano);
+  const novas = valores.flatMap((valor, i) => (valor ? [{ id: crypto.randomUUID(), ano, mes: i + 1, valor }] : []));
+  return { ...banco, metas: [...outras, ...novas] };
 }
