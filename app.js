@@ -1,7 +1,7 @@
 import {
   VERSAO, MESES, bancoVazio, lerValor, formatarValor, hojeISO, salvarLancamento, marcarExclusao,
   limparLixeira, renomearResponsaveis, doMes, totais, novaSessao, cifrar, abrir,
-  temDemonstracao, apagarDemonstracao, ligarResponsaveis, importarDemonstracao, anosComDados,
+  temDemonstracao, apagarDemonstracao, assumirDemonstracao, ligarResponsaveis, importarDemonstracao, anosComDados,
 } from './core.js';
 import { desenharPainel, desenharOrcamento, desenharInvestimentos } from './painel.js';
 
@@ -174,6 +174,7 @@ function desenhar() {
 function desenharVisoes() {
   $('faixa-demo').hidden = !temDemonstracao(banco);
   $('apagar-demo').hidden = !temDemonstracao(banco);
+  $('assumir-demo').hidden = !temDemonstracao(banco);
   const anos = [...new Set([...anosComDados(banco), new Date().getFullYear()])].sort((a, b) => a - b);
   if (!anos.includes(anoVisao)) anoVisao = anos[anos.length - 1];
   $('v-ano').replaceChildren(...anos.map(a => new Option(a, a)));
@@ -415,6 +416,32 @@ $('apagar-demo').addEventListener('click', async () => {
     avisar(e.message);
   }
 });
+
+$('assumir-demo').addEventListener('click', async () => {
+  if (!confirm('Usar os dados de demonstração como dados normais? O aviso sai e não será mais possível apagar só os fictícios.')) return;
+  try {
+    await alterar(b => assumirDemonstracao(b));
+    avisar('Aviso removido. Os dados continuam no app.');
+  } catch (e) {
+    avisar(e.message);
+  }
+});
+
+// ---------- Aparência ----------
+
+// A paleta é só preferência de tela: fica fora do cofre para valer já na tela de senha.
+function aplicarTema(tema) {
+  const escolhido = ['a', 'b', 'c', 'd'].includes(tema) ? tema : 'a';
+  document.documentElement.dataset.tema = escolhido;
+  document.querySelectorAll('.tema').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tema === escolhido)));
+}
+let temaSalvo = null;
+try { temaSalvo = localStorage.getItem('financas-tema'); } catch { /* sem armazenamento: usa a padrão */ }
+aplicarTema(temaSalvo);
+document.querySelectorAll('.tema').forEach(b => b.addEventListener('click', () => {
+  aplicarTema(b.dataset.tema);
+  try { localStorage.setItem('financas-tema', b.dataset.tema); } catch { avisar('Não foi possível guardar a escolha.'); }
+}));
 
 // ---------- Eventos ----------
 

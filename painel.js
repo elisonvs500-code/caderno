@@ -111,26 +111,68 @@ function grafico(titulo, series, modo) {
   return cartao;
 }
 
+// Rosca dos aportes por tipo. A cor acompanha o tipo: os três maiores do histórico têm cor própria.
 function distribuicao(banco, ano) {
-  const somas = new Map();
-  for (const a of (banco.aportes || []).filter(a => a.ano === ano)) somas.set(a.modalidade, (somas.get(a.modalidade) || 0) + a.valor);
+  const porTipo = lista => lista.reduce((m, a) => m.set(a.modalidade, (m.get(a.modalidade) || 0) + a.valor), new Map());
+  const todos = banco.aportes || [];
+  const somas = porTipo(todos.filter(a => a.ano === ano));
   const total = [...somas.values()].reduce((s, v) => s + v, 0);
   const cartao = el('section', 'cartao grafico');
-  cartao.append(el('h2', '', 'Distribuição dos aportes no ano'));
+  cartao.append(el('h2', '', 'Aportes por tipo de investimento'));
   if (!total) {
     cartao.append(el('p', 'suave', 'Sem aportes neste ano.'));
     return cartao;
   }
-  const ordenadas = [...somas].sort((a, b) => b[1] - a[1]);
-  for (const [nome, valor] of ordenadas) {
-    const parte = el('div', 'parte');
-    const rotulo = el('div');
-    rotulo.append(el('span', '', nome), el('span', 'valor', `${formatarValor(valor)} · ${(100 * valor / total).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`));
-    const barra = svg('svg', { viewBox: '0 0 100 6', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-    barra.append(svg('rect', { x: 0, y: 0, width: 100, height: 6, class: 'trilho' }), svg('rect', { x: 0, y: 0, width: 100 * valor / total, height: 6, class: 'cheio invest' }));
-    parte.append(rotulo, barra);
-    cartao.append(parte);
-  }
+  const principais = [...porTipo(todos)].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([nome]) => nome);
+  const fatias = principais.map((nome, i) => ({ nome, valor: somas.get(nome) || 0, cor: `c${i + 1}` }));
+  const resto = [...somas].filter(([nome]) => !principais.includes(nome));
+  if (resto.length) fatias.push({ nome: resto.length === 1 ? resto[0][0] : 'Outros', valor: resto.reduce((s, [, v]) => s + v, 0), cor: 'c0' });
+  const visiveis = fatias.filter(f => f.valor > 0).sort((a, b) => b.valor - a.valor);
+  const pct = v => `${(100 * v / total).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+
+  const raio = 82, volta = 2 * Math.PI * raio, folga = visiveis.length > 1 ? 2 : 0;
+  const desenho = svg('svg', { viewBox: '0 0 200 200', class: 'rosca', role: 'img', 'aria-label': 'Aportes por tipo de investimento' });
+  const cima = svg('text', { x: 100, y: 98, 'text-anchor': 'middle', class: 'centro-valor' });
+  const baixo = svg('text', { x: 100, y: 118, 'text-anchor': 'middle', class: 'centro-rotulo' });
+  const arcos = [], itens = [];
+  let escolhida = null;
+  const escolher = f => {
+    escolhida = f === escolhida ? null : f;
+    cima.textContent = escolhida ? pct(escolhida.valor) : formatarValor(total);
+    baixo.textContent = escolhida ? escolhida.nome : 'investido no ano';
+    visiveis.forEach((x, i) => {
+      arcos[i].classList.toggle('apagado', !!escolhida && x !== escolhida);
+      itens[i].setAttribute('aria-pressed', String(x === escolhida));
+    });
+  };
+  let inicio = 0;
+  const legenda = el('div', 'fatias');
+  visiveis.forEach(f => {
+    const parte = volta * f.valor / total;
+    const traco = Math.max(1, parte - folga);
+    const arco = svg('circle', { cx: 100, cy: 100, r: raio, class: `arco ${f.cor}`, 'stroke-dasharray': `${traco} ${volta - traco}`,
+      'stroke-dashoffset': -inicio, transform: 'rotate(-90 100 100)' });
+    inicio += parte;
+    arco.addEventListener('click', () => escolher(f));
+    arcos.push(arco);
+    desenho.append(arco);
+
+    const item = el('button', 'fatia');
+    item.type = 'button';
+    const marca = svg('svg', { viewBox: '0 0 12 12', class: 'bolinha', 'aria-hidden': 'true' });
+    marca.append(svg('circle', { cx: 6, cy: 6, r: 6, class: f.cor }));
+    const texto = el('span', 'nome', f.nome);
+    texto.append(el('small', '', formatarValor(f.valor)));
+    item.append(marca, texto, el('span', 'valor', pct(f.valor)));
+    item.addEventListener('click', () => escolher(f));
+    itens.push(item);
+    legenda.append(item);
+  });
+  desenho.append(cima, baixo);
+  escolher(null);
+  const corpo = el('div', 'rosca-corpo');
+  corpo.append(desenho, legenda);
+  cartao.append(corpo);
   return cartao;
 }
 
@@ -141,19 +183,20 @@ export function desenharPainel(banco, ano, responsavel) {
   const investido = tot('investido');
   const receitas = tot('receitas');
   const cartoes = [
-    ['Receitas no ano', formatarValor(receitas)],
-    ['Despesas no ano', formatarValor(tot('despesas'))],
-    ['Despesas pendentes', formatarValor(tot('pendente'))],
+    ['Receitas no ano', formatarValor(receitas), 'receita'],
+    ['Despesas no ano', formatarValor(tot('despesas')), 'despesa'],
+    ['Despesas pendentes', formatarValor(tot('pendente')), 'pendente'],
   ];
-  if (responsavel) {
-    cartoes.push(['Recebido menos pago', formatarValor(tot('saldoRealizado'))]);
-  } else {
-    cartoes.push(['Investido', formatarValor(investido)],
-      ['Saldo após aportes', formatarValor(tot('saldoRealizado') - investido)],
-      ['Receita investida', receitas ? `${(100 * investido / receitas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—']);
+  if (!responsavel) cartoes.push(['Investido', formatarValor(investido), 'invest']);
+  const destaque = el('div', 'cartao destaque');
+  destaque.append(el('span', '', responsavel ? 'Recebido menos pago' : 'Saldo realizado após aportes'),
+    el('b', '', formatarValor(tot('saldoRealizado') - (responsavel ? 0 : investido))));
+  if (!responsavel && receitas) {
+    destaque.append(el('small', '', `${(100 * investido / receitas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da receita investida`));
   }
-  $('p-cartoes').replaceChildren(...cartoes.map(([rotulo, valor]) => {
-    const c = el('div', 'cartao');
+  $('p-cartoes').className = `resumo painel n${cartoes.length}`;
+  $('p-cartoes').replaceChildren(destaque, ...cartoes.map(([rotulo, valor, tipo]) => {
+    const c = el('div', `cartao indicador ${tipo}`);
     c.append(el('span', '', rotulo), el('b', '', valor));
     return c;
   }));

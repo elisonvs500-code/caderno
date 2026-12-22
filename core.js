@@ -1,6 +1,6 @@
 // Regras de dados, sem acesso à tela. Nenhum nome ou valor pessoal fica no código.
 
-export const VERSAO = '0.2.0';
+export const VERSAO = '0.4.0';
 export const ITERACOES = 600000;
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -120,6 +120,12 @@ export function temDemonstracao(banco) {
 export function apagarDemonstracao(banco) {
   const reais = l => (l || []).filter(x => !x.demo);
   return { ...banco, lancamentos: reais(banco.lancamentos), orcamento: reais(banco.orcamento), aportes: reais(banco.aportes), metas: reais(banco.metas) };
+}
+
+// Passa a tratar a demonstração como dados normais: nada é apagado, só sai a marca.
+export function assumirDemonstracao(banco) {
+  const semMarca = l => (l || []).map(({ demo, ...resto }) => resto);
+  return { ...banco, lancamentos: semMarca(banco.lancamentos), orcamento: semMarca(banco.orcamento), aportes: semMarca(banco.aportes), metas: semMarca(banco.metas) };
 }
 
 // Liga cada responsável do arquivo a um do app: pela inicial e, se não der, pela ordem.
