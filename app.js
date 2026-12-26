@@ -2,9 +2,10 @@ import {
   VERSAO, MESES, bancoVazio, lerValor, formatarValor, hojeISO, salvarLancamento, marcarExclusao,
   limparLixeira, renomearResponsaveis, doMes, totais, novaSessao, cifrar, abrir,
   temDemonstracao, apagarDemonstracao, assumirDemonstracao, sugerirFixas, definirFixas, ehFixa, ligarFixa, faltandoNoMes, lancarFixa, chaveFixa,
-  paraRepetir, repetirLancamentos, MODALIDADES, salvarOrcamento, excluirOrcamento, copiarOrcamento, salvarAporte, excluirAporte, definirMetas, ligarResponsaveis, importarDemonstracao, anosComDados,
+  paraRepetir, repetirLancamentos, MODALIDADES, salvarOrcamento, excluirOrcamento, copiarOrcamento, apagarOrcamento, ordenar, salvarAporte, excluirAporte, definirMetas, ligarResponsaveis, importarDemonstracao, anosComDados,
 } from './core.js';
-import { desenharPainel, desenharOrcamento, desenharInvestimentos } from './painel.js';
+import { desenharPainel, desenharOrcamento, desenharInvestimentos, botoesOrdem } from './painel.js';
+import { desenharPerguntar } from './perguntas.js';
 import { icone, iconeDe } from './icones.js';
 
 const $ = id => document.getElementById(id);
@@ -68,6 +69,14 @@ let anoVisao = new Date().getFullYear();
 let filtro = '';      // responsável escolhido no painel e no orçamento
 let recorte = 'ano';  // período do painel: 'ano', 't1' a 't4' ou 'm1' a 'm12'
 const naLista = { responsavel: '', tipo: '', status: '' };   // filtros dos lançamentos
+const consulta = { aberta: null, item: '', ordem: '' };   // pergunta aberta na tela Perguntar
+let ordem = 'az';     // ordem das listas em Lançamentos e Orçamento
+try { ordem = localStorage.getItem('financas-ordem') || 'az'; } catch { /* sem armazenamento: A–Z */ }
+function escolherOrdem(nova) {
+  ordem = nova;
+  try { localStorage.setItem('financas-ordem', nova); } catch { /* vale só enquanto o app estiver aberto */ }
+  desenhar();
+}
 let periodo = { ano: new Date().getFullYear(), mes: new Date().getMonth() + 1 };
 let ultimoUso = Date.now();
 let saiuEm = null;
@@ -169,9 +178,9 @@ function desenhar() {
   $('l-responsavel').value = naLista.responsavel;
   segLista();
   const daPessoa = doMes(banco, periodo.ano, periodo.mes).filter(l => !naLista.responsavel || l.responsavel === naLista.responsavel);
-  const lista = daPessoa
-    .filter(l => (!naLista.tipo || l.tipo === naLista.tipo) && (!naLista.status || l.status === naLista.status))
-    .sort((a, b) => (a.status === b.status ? a.descricao.localeCompare(b.descricao, 'pt-BR') : a.status === 'pendente' ? -1 : 1));
+  const lista = ordenar(daPessoa.filter(l => (!naLista.tipo || l.tipo === naLista.tipo) && (!naLista.status || l.status === naLista.status)),
+    ordem, l => l.descricao, l => l.valor);
+  $('l-ordem').replaceChildren(...(lista.length > 1 ? [botoesOrdem(ordem, escolherOrdem)] : []));
   // O resumo acompanha o responsável; tipo e status filtram só a lista.
   const t = totais(daPessoa);
   $('mes-atual').textContent = `${MESES[periodo.mes - 1]} de ${periodo.ano}`;
@@ -261,7 +270,8 @@ function desenharVisoes() {
   // Só a tela visível é desenhada.
   $('v-periodo').value = recorte;
   if (abaAtual === 'painel') desenharPainel(banco, anoVisao, filtro || null, recorte);
-  if (abaAtual === 'orcamento') desenharOrcamento(banco, anoVisao, filtro || null, { abrir: abrirOrcamento, copiar });
+  if (abaAtual === 'orcamento') desenharOrcamento(banco, anoVisao, filtro || null, { abrir: abrirOrcamento, copiar, apagar, ordem, ordenar: escolherOrdem });
+  if (abaAtual === 'perguntar') desenharPerguntar(banco, anoVisao, filtro || null, recorte, consulta);
   if (abaAtual === 'investimentos') desenharInvestimentos(banco, anoVisao, { abrir: abrirAporte, metas: abrirMetas });
 }
 
@@ -278,7 +288,7 @@ async function diagnostico() {
 }
 
 const ABAS = {
-  painel: 'Painel', lancamentos: 'Lançamentos', orcamento: 'Orçamento', investimentos: 'Investimentos', config: 'Configurações',
+  painel: 'Painel', lancamentos: 'Lançamentos', orcamento: 'Orçamento', investimentos: 'Investimentos', perguntar: 'Perguntar', config: 'Configurações',
 };
 
 function aba(nome) {
@@ -288,9 +298,9 @@ function aba(nome) {
     $(`aba-${n}`).classList.toggle('ativa', n === nome);
   }
   $('titulo').textContent = ABAS[nome];
-  $('filtros-visao').hidden = !['painel', 'orcamento', 'investimentos'].includes(nome);
+  $('filtros-visao').hidden = !['painel', 'orcamento', 'investimentos', 'perguntar'].includes(nome);
   $('filtros-visao').classList.toggle('sem-responsavel', nome === 'investimentos');
-  $('campo-periodo').hidden = nome !== 'painel';
+  $('campo-periodo').hidden = !['painel', 'perguntar'].includes(nome);
   if (nome === 'config') diagnostico();
   if (banco) desenharVisoes();
 }
@@ -322,9 +332,10 @@ function bloquear() {
   rascunhos.clear();
   for (const id of ['fixas-lista', 'fixas-opcoes', 'm-meses', 'repetir-lista']) $(id).replaceChildren();
   aRepetir = [];
-  for (const id of ['p-cartoes', 'p-graficos', 'o-conteudo', 'i-conteudo']) $(id).replaceChildren();
+  for (const id of ['p-cartoes', 'p-graficos', 'o-conteudo', 'i-conteudo', 'q-conteudo']) $(id).replaceChildren();
   filtro = '';
   recorte = 'ano';
+  Object.assign(consulta, { aberta: null, item: '', ordem: '' });
   Object.assign(naLista, { responsavel: '', tipo: '', status: '' });
   $('l-tipo').value = '';
   $('l-status').value = '';
@@ -749,6 +760,18 @@ function abrirOrcamento(item) {
 function abrirMetas() {
   const valores = MESES.map((_, i) => (banco.metas || []).filter(m => m.ano === anoVisao && m.mes === i + 1).reduce((s, m) => s + m.valor, 0));
   abrirMeses(`Meta de investimento ${anoVisao}`, { modo: 'metas', ano: anoVisao }, valores);
+}
+
+async function apagar(ano, responsavel, n) {
+  const de = responsavel ? ` de ${responsavel}` : '';
+  const itens = n === 1 ? 'o item' : `os ${n} itens`;
+  if (!confirm(`Apagar ${itens}${de} do orçamento de ${ano}? Não há lixeira: não dá para desfazer. Os lançamentos não mudam.`)) return;
+  try {
+    await alterar(b => apagarOrcamento(b, ano, responsavel));
+    avisar('Orçamento apagado.');
+  } catch (e) {
+    avisar(e.message);
+  }
 }
 
 async function copiar(de, para) {

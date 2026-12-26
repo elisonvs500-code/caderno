@@ -1,5 +1,5 @@
 // Painel anual, orçamento e investimentos. Só desenha: os cálculos ficam em core.js.
-import { MESES, formatarValor, resumoAnual, observacoes } from './core.js';
+import { MESES, formatarValor, resumoAnual, observacoes, ORDENS, ordenar } from './core.js';
 import { icone, iconeDe, iconeDoAporte } from './icones.js';
 
 const $ = id => document.getElementById(id);
@@ -306,6 +306,20 @@ function vazio(figura, texto) {
   return p;
 }
 
+export function botoesOrdem(atual, escolher) {
+  const grupo = el('div', 'segmentos ordem');
+  grupo.setAttribute('role', 'group');
+  grupo.setAttribute('aria-label', 'Ordenar');
+  grupo.append(...ORDENS.map(([valor, rotulo]) => {
+    const b = el('button', '', rotulo);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(valor === atual));
+    b.addEventListener('click', () => escolher(valor));
+    return b;
+  }));
+  return grupo;
+}
+
 export function desenharOrcamento(banco, ano, responsavel, acoes) {
   const doAno = (banco.orcamento || []).filter(o => o.ano === ano && (!responsavel || o.responsavel === responsavel));
   const somaDe = tipo => doAno.filter(o => o.tipo === tipo).reduce((s, o) => s + o.valores.reduce((a, v) => a + v, 0), 0);
@@ -314,10 +328,14 @@ export function desenharOrcamento(banco, ano, responsavel, acoes) {
   topo.append(botao('Novo item', 'principal', () => acoes.abrir(), 'mais'));
   const anterior = Math.max(0, ...(banco.orcamento || []).filter(o => o.ano < ano).map(o => o.ano));
   if (!(banco.orcamento || []).some(o => o.ano === ano) && anterior) topo.append(botao(`Copiar orçamento de ${anterior}`, '', () => acoes.copiar(anterior, ano), 'calendario'));
+  if (doAno.length) {
+    const nome = responsavel ? `Apagar ${ano} de ${responsavel}` : `Apagar orçamento de ${ano}`;
+    topo.append(botao(nome, 'perigo', () => acoes.apagar(ano, responsavel, doAno.length), 'lixo'));
+  }
   const resumo = quadro([['Receitas planejadas', 'entrada', formatarValor(receitas)], ['Despesas planejadas', 'saida', formatarValor(despesas)],
     ['Saldo planejado', 'alvo', formatarValor(receitas - despesas)]]);
   const blocos = [['despesa', 'Despesas planejadas'], ['receita', 'Receitas planejadas']].map(([tipo, titulo]) => {
-    const itens = doAno.filter(o => o.tipo === tipo);
+    const itens = ordenar(doAno.filter(o => o.tipo === tipo), acoes.ordem, o => o.descricao, o => o.valores.reduce((s, v) => s + v, 0));
     const cartao = el('section', 'cartao');
     cartao.append(el('h2', '', `${titulo} em ${ano}`));
     if (!itens.length) {
@@ -338,7 +356,8 @@ export function desenharOrcamento(banco, ano, responsavel, acoes) {
       ['Total', total(porMes), ...porMes.map(formatarValor)]));
     return cartao;
   });
-  $('o-conteudo').replaceChildren(topo, resumo, ...blocos);
+  const ordem = doAno.length > 1 ? [botoesOrdem(acoes.ordem, acoes.ordenar)] : [];
+  $('o-conteudo').replaceChildren(topo, resumo, ...ordem, ...blocos);
 }
 
 export function desenharInvestimentos(banco, ano, acoes) {

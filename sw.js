@@ -1,7 +1,7 @@
 // Guarda o código do app para uso sem internet. Nenhum dado passa por aqui.
 // Ao publicar uma versão nova, mude o número abaixo.
-const CACHE = 'financas-0.10.0';
-const ARQUIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'core.js', 'painel.js', 'icones.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'financas-0.13.0';
+const ARQUIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'core.js', 'painel.js', 'perguntas.js', 'icones.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)

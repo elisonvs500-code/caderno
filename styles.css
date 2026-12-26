@@ -289,3 +289,34 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .repetido label.marcar { flex: 1; min-width: 0; margin: 0; }
 .repetido > input { width: 130px; flex: none; margin: 0; text-align: right; }
 .repetido > input:disabled { opacity: .4; }
+.acoes-topo button.perigo { margin-left: auto; color: var(--vermelho); }
+
+/* ---------- Perguntar ---------- */
+.dica { margin: 0 4px 12px; }
+.perguntas h2 { margin-bottom: 4px; }
+.cartao button.pergunta { justify-content: flex-start; gap: 12px; width: 100%; min-height: 54px; margin: 0; padding: 10px 0; text-align: left; background: none; border-radius: 0; border-top: 1px solid var(--borda); }
+.cartao h2 + button.pergunta { border-top: 0; }
+.pergunta:active { transform: none; opacity: .6; }
+.pergunta span { flex: 1; }
+.pergunta > .ico { color: var(--acento); }
+.pergunta .seta { color: var(--suave); }
+.pergunta[aria-expanded="true"] { font-weight: 600; }
+.pergunta[aria-expanded="true"] .seta { transform: rotate(180deg); }
+.resposta { margin: 0 0 10px; padding: 14px 16px; background: var(--campo); border-radius: 16px; scroll-margin: 16px 0 120px; }
+.resposta select { background: var(--cartao); }
+.resposta p { margin: 0 0 8px; }
+.resposta .quem, .resposta .destaque-rotulo { color: var(--suave); font-size: 14px; }
+.resposta .quem { font-weight: 600; color: var(--acento); }
+.resposta .destaque-rotulo { margin: 0; }
+.resposta .destaque-valor { margin: 2px 0 10px; font: 700 28px/1.2 ui-rounded, -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.resposta ul { list-style: none; margin: 0 0 10px; padding: 0; }
+.resposta li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--borda); }
+.resposta li small { display: block; color: var(--suave); font-size: 13px; }
+.valor.ruim { color: var(--vermelho); }
+.valor.bom { color: var(--verde); }
+.perguntas { margin-bottom: 14px; }
+
+/* ---------- Ordenação ---------- */
+.ordem { margin: 0 0 12px; max-width: 420px; }
+.cartao .ordem button { margin: 0; }
+.ordem button { padding: 4px 8px; font-size: 14px; }

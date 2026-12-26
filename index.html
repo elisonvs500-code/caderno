@@ -61,6 +61,7 @@
         <button type="button" id="aba-lancamentos" class="aba" data-icone="lista"><span>Lançamentos</span></button>
         <button type="button" id="aba-orcamento" class="aba" data-icone="calendario"><span>Orçamento</span></button>
         <button type="button" id="aba-investimentos" class="aba" data-icone="tendencia"><span>Investimentos</span></button>
+        <button type="button" id="aba-perguntar" class="aba" data-icone="pergunta"><span>Perguntar</span></button>
         <button type="button" id="aba-config" class="aba" data-icone="ajustes"><span>Configurações</span></button>
         <button type="button" id="bloquear" class="aba" data-icone="cadeado"><span>Bloquear</span></button>
       </nav>
@@ -74,6 +75,8 @@
 
     <main id="painel-orcamento" hidden><div id="o-conteudo"></div></main>
     <main id="painel-investimentos" hidden><div id="i-conteudo"></div></main>
+
+    <main id="painel-perguntar" hidden><div id="q-conteudo"></div></main>
 
     <main id="painel-lancamentos" hidden>
       <button type="button" id="alerta-backup" class="aviso" hidden></button>
@@ -105,6 +108,7 @@
         <p id="fixas-texto" class="suave"></p>
         <ul id="fixas-lista"></ul>
       </section>
+      <div id="l-ordem"></div>
       <ul id="lista" class="lista"></ul>
       <p id="vazio" class="vazio" data-icone="lista">Nenhum lançamento neste mês. Toque em Novo para começar.</p>
     </main>

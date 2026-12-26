@@ -1,6 +1,6 @@
 // Regras de dados, sem acesso à tela. Nenhum nome ou valor pessoal fica no código.
 
-export const VERSAO = '0.10.0';
+export const VERSAO = '0.13.0';
 export const ITERACOES = 600000;
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -275,11 +275,11 @@ export async function abrir(envelope, senha) {
 
 const FIM_PARCELA = /\s*-?\s*(\d{1,3})\s*\/\s*(\d{1,3})\s*$/;
 const indice = x => x.ano * 12 + x.mes - 1;
-const semParcela = descricao => String(descricao).replace(FIM_PARCELA, '').trim();
+export const semParcela = descricao => String(descricao).replace(FIM_PARCELA, '').trim();
 export const chaveNome = descricao => semParcela(descricao).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
 export const chaveFixa = l => `${l.responsavel}|${l.tipo}|${chaveNome(l.descricao)}`;
 
-function lerParcela(l) {
+export function lerParcela(l) {
   const m = String(l.descricao).match(FIM_PARCELA);
   if (!m) return null;
   const numero = Number(m[1]), total = Number(m[2]);
@@ -424,6 +424,11 @@ export function excluirOrcamento(banco, id) {
   return { ...banco, orcamento: (banco.orcamento || []).filter(o => o.id !== id) };
 }
 
+// Apaga o orçamento de um ano (só de um responsável, se informado). Os outros anos não mudam.
+export function apagarOrcamento(banco, ano, responsavel) {
+  return { ...banco, orcamento: (banco.orcamento || []).filter(o => o.ano !== ano || (!!responsavel && o.responsavel !== responsavel)) };
+}
+
 // Copia os itens de um ano para outro que ainda está vazio. O ano de origem não muda.
 export function copiarOrcamento(banco, de, para) {
   const atual = banco.orcamento || [];
@@ -483,4 +488,17 @@ export function repetirLancamentos(banco, ano, mes, escolhidos) {
     disponiveis.delete(e.origem);
     return salvarLancamento(b, { tipo: c.tipo, descricao: c.descricao, valor: e.valor, responsavel: c.responsavel, mes, ano, status: 'pendente' });
   }, banco);
+}
+
+// ---------- Ordenação ----------
+
+export const ORDENS = [['az', 'A–Z'], ['maior', 'Maior valor'], ['menor', 'Menor valor']];
+
+// Sem ordem escolhida, a lista fica como veio. Empates por valor saem em ordem alfabética.
+export function ordenar(lista, ordem, nome, valor) {
+  const az = (a, b) => nome(a).localeCompare(nome(b), 'pt-BR');
+  if (ordem === 'az') return [...lista].sort(az);
+  if (ordem !== 'maior' && ordem !== 'menor') return [...lista];
+  const sentido = ordem === 'maior' ? -1 : 1;
+  return [...lista].sort((a, b) => sentido * (valor(a) - valor(b)) || az(a, b));
 }

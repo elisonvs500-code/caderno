@@ -1,5 +1,6 @@
 // Ícones de linha desenhados no próprio app (nada é baixado de fora).
 const DESENHOS = {
+  pergunta: 'M21 11.5a8.5 8 0 01-8.5 8c-1.3 0-2.600-.3-3.700-.8L3 20l1.500-4.500A7.700 7.700 0 014 11.500a8.500 8 0 0117 0zM10 9.500a2.500 2.300 0 013.500-1.800c1.800 1 .9 2.600-1 3.300v1M12.500 15h.01',
   painel: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   lista: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   calendario: 'M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 10h18M8 3v4M16 3v4',
