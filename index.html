@@ -48,6 +48,7 @@
 
   <!-- App -->
   <section id="tela-app" class="tela" hidden>
+    <div id="rolo">
     <header>
       <h1 id="titulo">Painel</h1>
       <div id="filtros-visao" class="filtros">
@@ -55,16 +56,6 @@
         <span class="escolha-ano" id="campo-periodo" data-icone="calendario"><select id="v-periodo" aria-label="Período"></select></span>
         <span class="escolha-ano so-ano"><select id="v-ano" aria-label="Ano"></select></span>
       </div>
-      <nav aria-label="Seções">
-        <div class="marca-app"><img src="icon-180.png" alt="" width="36" height="36"><strong>Finanças</strong></div>
-        <button type="button" id="aba-painel" class="aba ativa" data-icone="painel"><span>Painel</span></button>
-        <button type="button" id="aba-lancamentos" class="aba" data-icone="lista"><span>Lançamentos</span></button>
-        <button type="button" id="aba-orcamento" class="aba" data-icone="calendario"><span>Orçamento</span></button>
-        <button type="button" id="aba-investimentos" class="aba" data-icone="tendencia"><span>Investimentos</span></button>
-        <button type="button" id="aba-perguntar" class="aba" data-icone="pergunta"><span>Perguntar</span></button>
-        <button type="button" id="aba-config" class="aba" data-icone="ajustes"><span>Configurações</span></button>
-        <button type="button" id="bloquear" class="aba" data-icone="cadeado"><span>Bloquear</span></button>
-      </nav>
     </header>
 
     <p id="faixa-demo" class="aviso" hidden><strong>Dados de demonstração.</strong> Apague em Configurações antes de registrar os dados reais.</p>
@@ -159,6 +150,18 @@
         <button type="button" id="apagar-tudo" class="perigo">Apagar todos os dados</button>
       </div>
     </main>
+    </div>
+
+    <nav aria-label="Seções">
+      <div class="marca-app"><img src="icon-180.png" alt="" width="36" height="36"><strong>Finanças</strong></div>
+      <button type="button" id="aba-painel" class="aba ativa" data-icone="painel"><span>Painel</span></button>
+      <button type="button" id="aba-lancamentos" class="aba" data-icone="lista"><span>Lançamentos</span></button>
+      <button type="button" id="aba-orcamento" class="aba" data-icone="calendario"><span>Orçamento</span></button>
+      <button type="button" id="aba-investimentos" class="aba" data-icone="tendencia"><span>Investimentos</span></button>
+      <button type="button" id="aba-perguntar" class="aba" data-icone="pergunta"><span>Perguntar</span></button>
+      <button type="button" id="aba-config" class="aba" data-icone="ajustes"><span>Configurações</span></button>
+      <button type="button" id="bloquear" class="aba" data-icone="cadeado"><span>Bloquear</span></button>
+    </nav>
   </section>
 
   <dialog id="dialogo">

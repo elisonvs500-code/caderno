@@ -2,7 +2,7 @@ import {
   VERSAO, MESES, bancoVazio, lerValor, formatarValor, hojeISO, salvarLancamento, marcarExclusao,
   limparLixeira, renomearResponsaveis, doMes, totais, novaSessao, cifrar, abrir,
   temDemonstracao, apagarDemonstracao, assumirDemonstracao, sugerirFixas, definirFixas, ehFixa, ligarFixa, faltandoNoMes, lancarFixa, chaveFixa,
-  paraRepetir, repetirLancamentos, MODALIDADES, salvarOrcamento, excluirOrcamento, copiarOrcamento, apagarOrcamento, ordenar, salvarAporte, excluirAporte, definirMetas, ligarResponsaveis, importarDemonstracao, anosComDados,
+  paraRepetir, repetirLancamentos, MODALIDADES, salvarOrcamento, excluirOrcamento, copiarOrcamento, ordenar, salvarAporte, excluirAporte, definirMetas, ligarResponsaveis, importarDemonstracao, anosComDados,
 } from './core.js';
 import { desenharPainel, desenharOrcamento, desenharInvestimentos, botoesOrdem } from './painel.js';
 import { desenharPerguntar } from './perguntas.js';
@@ -270,7 +270,7 @@ function desenharVisoes() {
   // Só a tela visível é desenhada.
   $('v-periodo').value = recorte;
   if (abaAtual === 'painel') desenharPainel(banco, anoVisao, filtro || null, recorte);
-  if (abaAtual === 'orcamento') desenharOrcamento(banco, anoVisao, filtro || null, { abrir: abrirOrcamento, copiar, apagar, ordem, ordenar: escolherOrdem });
+  if (abaAtual === 'orcamento') desenharOrcamento(banco, anoVisao, filtro || null, { abrir: abrirOrcamento, copiar, ordem, ordenar: escolherOrdem });
   if (abaAtual === 'perguntar') desenharPerguntar(banco, anoVisao, filtro || null, recorte, consulta);
   if (abaAtual === 'investimentos') desenharInvestimentos(banco, anoVisao, { abrir: abrirAporte, metas: abrirMetas });
 }
@@ -292,6 +292,7 @@ const ABAS = {
 };
 
 function aba(nome) {
+  if (nome !== abaAtual) $('rolo').scrollTop = 0;
   abaAtual = nome;
   for (const n of Object.keys(ABAS)) {
     $(`painel-${n}`).hidden = n !== nome;
@@ -762,17 +763,6 @@ function abrirMetas() {
   abrirMeses(`Meta de investimento ${anoVisao}`, { modo: 'metas', ano: anoVisao }, valores);
 }
 
-async function apagar(ano, responsavel, n) {
-  const de = responsavel ? ` de ${responsavel}` : '';
-  const itens = n === 1 ? 'o item' : `os ${n} itens`;
-  if (!confirm(`Apagar ${itens}${de} do orçamento de ${ano}? Não há lixeira: não dá para desfazer. Os lançamentos não mudam.`)) return;
-  try {
-    await alterar(b => apagarOrcamento(b, ano, responsavel));
-    avisar('Orçamento apagado.');
-  } catch (e) {
-    avisar(e.message);
-  }
-}
 
 async function copiar(de, para) {
   if (!confirm(`Copiar o orçamento de ${de} para ${para}? Depois você pode alterar ou excluir cada item.`)) return;

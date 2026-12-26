@@ -14,7 +14,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--fundo); color: var(--texto); font: 17px/1.45 -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+body { margin: 0; overscroll-behavior: none; background: var(--fundo); color: var(--texto); font: 17px/1.45 -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 h1 { font-size: 34px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -.022em; }
 h2 { font-size: 17px; margin: 0 0 14px; letter-spacing: -.012em; }
@@ -51,12 +51,12 @@ header h1 { margin: 0; }
 .escolha-ano { display: flex; align-items: center; gap: 4px; padding-left: 12px; background: var(--cartao); border-radius: 13px; box-shadow: var(--sombra); color: var(--acento); }
 .escolha-ano select { width: auto; min-height: 44px; margin: 0; padding: 4px 10px 4px 4px; background: transparent; border: 0; font-weight: 600; font-size: 16px; }
 
-#tela-app { padding-bottom: 116px; }
-nav { position: fixed; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; display: flex; gap: 2px;
-  width: min(640px, calc(100vw - 20px)); padding: 6px; border: 1px solid var(--borda); border-radius: 26px; box-shadow: 0 12px 32px rgba(10, 12, 24, .16);
-  background: var(--cartao); background: color-mix(in srgb, var(--cartao) 86%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+#tela-app { position: fixed; inset: 0; display: flex; flex-direction: column; max-width: none; margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+#rolo { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 24px 20px 20px; }
+#rolo > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+nav { flex: none; display: flex; justify-content: center; gap: 2px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--borda); background: var(--cartao); }
 .marca-app { display: none; }
-.aba { flex: 1; min-width: 0; min-height: 56px; flex-direction: column; gap: 3px; padding: 6px 2px; background: none; border-radius: 20px; color: var(--suave); font-size: 11.5px; }
+.aba { flex: 1; min-width: 0; max-width: 120px; min-height: 56px; flex-direction: column; gap: 3px; padding: 6px 2px; background: none; border-radius: 20px; color: var(--suave); font-size: 11.5px; }
 .aba .ico { width: 23px; height: 23px; }
 .aba.ativa { color: var(--acento); font-weight: 600; background: var(--campo); background: color-mix(in srgb, var(--acento) 13%, transparent); }
 
@@ -171,7 +171,7 @@ dialog h2 { font-size: 21px; }
 .preencher label { flex: 1; }
 .preencher button { margin-bottom: 12px; }
 .doze { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
-#mensagem { position: fixed; left: 50%; bottom: 108px; z-index: 6; transform: translateX(-50%); width: max-content; max-width: 90vw; margin: 0; padding: 12px 20px;
+#mensagem { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 6; transform: translateX(-50%); width: max-content; max-width: 90vw; margin: 0; padding: 12px 20px;
   border-radius: 22px; background: var(--texto); color: var(--fundo); font-size: 15px; box-shadow: 0 10px 30px rgba(8, 10, 20, .25); }
 
 /* ---------- Gráficos ---------- */
@@ -257,13 +257,14 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 
 /* iPad deitado: barra lateral */
 @media (min-width: 1000px) and (min-height: 600px) {
-  #tela-app { max-width: none; padding: 28px 32px 40px 268px; }
-  #tela-app > * { max-width: 920px; margin-left: auto; margin-right: auto; }
-  nav { left: 0; top: 0; bottom: 0; transform: none; flex-direction: column; justify-content: flex-start; gap: 4px; width: 236px;
-    padding: calc(20px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); border-width: 0 1px 0 0; border-radius: 0; box-shadow: none; background: var(--cartao); }
+  #tela-app { flex-direction: row; padding-top: 0; }
+  #rolo { padding: calc(28px + env(safe-area-inset-top)) 32px 40px; }
+  #rolo > * { max-width: 920px; }
+  nav { order: -1; flex-direction: column; justify-content: flex-start; gap: 4px; width: 236px;
+    padding: calc(20px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); border-width: 0 1px 0 0; }
   .marca-app { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; font-size: 19px; }
   .marca-app img { border-radius: 9px; }
-  .aba { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 46px; padding: 8px 12px; border-radius: 12px; font-size: 16px; color: var(--texto); }
+  .aba { max-width: none; flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 46px; padding: 8px 12px; border-radius: 12px; font-size: 16px; color: var(--texto); }
   .aba.ativa { color: var(--acento); }
   #bloquear { margin-top: auto; color: var(--suave); }
   .resumo.painel.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -289,7 +290,6 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .repetido label.marcar { flex: 1; min-width: 0; margin: 0; }
 .repetido > input { width: 130px; flex: none; margin: 0; text-align: right; }
 .repetido > input:disabled { opacity: .4; }
-.acoes-topo button.perigo { margin-left: auto; color: var(--vermelho); }
 
 /* ---------- Perguntar ---------- */
 .dica { margin: 0 4px 12px; }
@@ -302,7 +302,7 @@ tfoot td { font-weight: 700; border-bottom: 0; }
 .pergunta .seta { color: var(--suave); }
 .pergunta[aria-expanded="true"] { font-weight: 600; }
 .pergunta[aria-expanded="true"] .seta { transform: rotate(180deg); }
-.resposta { margin: 0 0 10px; padding: 14px 16px; background: var(--campo); border-radius: 16px; scroll-margin: 16px 0 120px; }
+.resposta { margin: 0 0 10px; padding: 14px 16px; background: var(--campo); border-radius: 16px; scroll-margin: 16px 0; }
 .resposta select { background: var(--cartao); }
 .resposta p { margin: 0 0 8px; }
 .resposta .quem, .resposta .destaque-rotulo { color: var(--suave); font-size: 14px; }

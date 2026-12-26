@@ -328,10 +328,6 @@ export function desenharOrcamento(banco, ano, responsavel, acoes) {
   topo.append(botao('Novo item', 'principal', () => acoes.abrir(), 'mais'));
   const anterior = Math.max(0, ...(banco.orcamento || []).filter(o => o.ano < ano).map(o => o.ano));
   if (!(banco.orcamento || []).some(o => o.ano === ano) && anterior) topo.append(botao(`Copiar orçamento de ${anterior}`, '', () => acoes.copiar(anterior, ano), 'calendario'));
-  if (doAno.length) {
-    const nome = responsavel ? `Apagar ${ano} de ${responsavel}` : `Apagar orçamento de ${ano}`;
-    topo.append(botao(nome, 'perigo', () => acoes.apagar(ano, responsavel, doAno.length), 'lixo'));
-  }
   const resumo = quadro([['Receitas planejadas', 'entrada', formatarValor(receitas)], ['Despesas planejadas', 'saida', formatarValor(despesas)],
     ['Saldo planejado', 'alvo', formatarValor(receitas - despesas)]]);
   const blocos = [['despesa', 'Despesas planejadas'], ['receita', 'Receitas planejadas']].map(([tipo, titulo]) => {

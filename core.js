@@ -1,6 +1,6 @@
 // Regras de dados, sem acesso à tela. Nenhum nome ou valor pessoal fica no código.
 
-export const VERSAO = '0.13.0';
+export const VERSAO = '0.14.0';
 export const ITERACOES = 600000;
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -422,11 +422,6 @@ export function salvarOrcamento(banco, d) {
 
 export function excluirOrcamento(banco, id) {
   return { ...banco, orcamento: (banco.orcamento || []).filter(o => o.id !== id) };
-}
-
-// Apaga o orçamento de um ano (só de um responsável, se informado). Os outros anos não mudam.
-export function apagarOrcamento(banco, ano, responsavel) {
-  return { ...banco, orcamento: (banco.orcamento || []).filter(o => o.ano !== ano || (!!responsavel && o.responsavel !== responsavel)) };
 }
 
 // Copia os itens de um ano para outro que ainda está vazio. O ano de origem não muda.
